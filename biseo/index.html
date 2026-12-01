@@ -23,7 +23,13 @@
         flex: 1;
       }
     </style>
-  </head>
+  <style id="phone-frame">
+@media (min-width: 600px) {
+  html { background: #E4DED8; }
+  body { max-width: 480px; margin: 0 auto !important; transform: translateZ(0); overflow: hidden;
+         box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 20px 60px rgba(0,0,0,.18); }
+}
+</style></head>
 
   <body>
     <!-- Use static rendering with Expo Router to support running without JavaScript. -->
