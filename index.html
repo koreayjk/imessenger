@@ -22447,6 +22447,8 @@ async function imOpenByTitle(title) {
   await imNewNote(null, title);
 }
 async function imNewNote(tplId, presetTitle) {
+  // 보고·기록 노트북 안에서는 '새 노트' 도 그 노트북의 양식으로 연다
+  if (!tplId && !presetTitle && imBookTpl(imNoteBook)) return imWriteToday();
   if (imNoteBusy) return; imNoteBusy = true;
   const tpl = tplId ? IM_TPL_BUILTINS.find(x => x.id === tplId) : null;
   const row = {
