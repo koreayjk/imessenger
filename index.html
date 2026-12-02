@@ -9104,7 +9104,7 @@ let _reportFilter = 'open';
 function setReportFilter(f) { _reportFilter = f; renderAdminReports(); }
 
 async function renderAdminReports() {
-  const _seq = _admSeq;
+  const _seq = ++_admSeq;
   let q = sb.from('message_reports').select('*')
             .eq('community_id', CID())
             .order('created_at', { ascending: false }).limit(200);
@@ -11963,6 +11963,17 @@ let adminTab = 'members';
 
 // 늦게 끝난 화면이 그 사이 새로 고른 탭을 덮어쓰지 않도록 순번을 매긴다.
 // (홈에서 [홈 꾸미기] 로 바로 들어오면 공동체 화면이 뒤늦게 덮어쓰던 문제)
+//
+// ⚠️ 관리 화면을 그리는 여덟 함수는 들어올 때 **순번을 올립니다**
+//    (`const _seq = ++_admSeq`). 「나중에 부른 쪽이 #admin-content 의 주인」
+//    이라는 뜻입니다. 전에는 지금 값을 그냥 읽기만 해서, switchAdminTab() 을
+//    지나지 않고 render…() 를 바로 부르면 순번이 안 올라갔습니다. 그러면
+//    먼저 시작해서 늦게 끝난 그리기가 나중 것을 덮어씁니다 — 멤버 목록을
+//    띄웠는데 공동체 목록이 덮어쓰는 식으로요. 탭 단추는 모두
+//    switchAdminTab() 을 지나니 운영 화면에서는 안 나던 일이지만,
+//    순서 운에 기대고 있었습니다. 지금은 누가 먼저 부르든 맞습니다.
+//    ⚠️ 하위 그리기(sfLoadRooms·sfLoad·fillStorageCard)는 **올리지 마세요.**
+//       올리면 자기를 부른 화면을 스스로 취소합니다.
 let _admSeq = 0;
 
 function switchAdminTab(tab) {
@@ -12561,7 +12572,7 @@ let _clRows = [], _clName = (x) => x;
 async function renderAdminCalls() {
   const area = document.getElementById('admin-content');
   if (!area) return;
-  const seq = _admSeq;
+  const seq = ++_admSeq;
   if (!_clMonth) _clMonth = clMonthStart(new Date());
   const from = new Date(_clMonth);
   const to = new Date(_clMonth); to.setMonth(to.getMonth() + 1);
@@ -17995,7 +18006,7 @@ function wcPicked() {
 }
 
 async function renderCommunitySettings() {
-  const _seq = _admSeq;
+  const _seq = ++_admSeq;
   const area = document.getElementById('admin-content');
   if (!ME.community_id) {
     area.innerHTML = '<div style="text-align:center;padding:40px;color:var(--ink3)">소속 공동체가 없어요</div>';
@@ -19204,7 +19215,7 @@ function useLineHtml(u) {
 }
 
 async function renderAdminCommunities() {
-  const _seq = _admSeq;
+  const _seq = ++_admSeq;
   _viewingComm = null;
   const area = document.getElementById('admin-content');
   const { data: communities } = await sb.from('communities').select('*').order('created_at');
@@ -20094,7 +20105,7 @@ function admGroupedHtml(list, row, roleLabel, roleColor) {
 
 let admMembers = [];   // 지금 그려 둔 멤버 목록 (사진을 바꾼 뒤 그 자리만 고치려고)
 async function renderAdminMembers() {
-  const _seq = _admSeq;
+  const _seq = ++_admSeq;
   const area = document.getElementById('admin-content');
 
   // 총관리자: 현재 공동체 전체 멤버 (교사/관리자급) + pending은 전체 공동체
@@ -20637,7 +20648,7 @@ async function restoreMember(id, name) {
 
 // ── 채널 관리 ──
 async function renderAdminChannels() {
-  const _seq = _admSeq;
+  const _seq = ++_admSeq;
   const area = document.getElementById('admin-content');
   // 각 채널의 멤버 수 로드
   const { data: chMembers } = await sb.from('channel_members').select('channel_id, member_id');
@@ -20801,7 +20812,7 @@ async function deleteChannel(id, name) {
 
 // ── 공지사항 관리 ──
 async function renderAdminNotices() {
-  const _seq = _admSeq;
+  const _seq = ++_admSeq;
   const { data } = await sb.from('announcements').select('*').eq('community_id', CID()).order('created_at', {ascending:false});
   const list = data || [];
   const area = document.getElementById('admin-content');
@@ -20882,7 +20893,7 @@ async function toggleNoticePin(id, pinned) {
 
 // ── 이달의 목표 관리 ──
 async function renderAdminGoals() {
-  const _seq = _admSeq;
+  const _seq = ++_admSeq;
   const area = document.getElementById('admin-content');
   const now = new Date();
   const monthStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`;
