@@ -2161,14 +2161,11 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
       <div style="font-size:13px;color:var(--ink3);margin-bottom:20px">Tabletalk 링크와 말씀을 입력해주세요</div>
       <div style="font-size:11.5px;color:var(--ink3);margin-bottom:5px">Tabletalk URL</div>
       <input id="dw-url" placeholder="https://tabletalkmagazine.com/daily-study/..." style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:11px;font:13px var(--font);outline:none;margin-bottom:10px"/>
-      <div style="font-size:11.5px;color:var(--ink3);margin-bottom:5px">성경 구절 <span style="color:var(--ink3);font-weight:400">(입력하면 말씀이 자동으로 들어와요)</span></div>
-      <input id="dw-verse" placeholder="예: 1 Peter 3:21" style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:11px;font:13px var(--font);outline:none;margin-bottom:4px" oninput="scheduleScriptureFetch()"/>
-      <div id="dw-fetch-msg" style="font-size:12px;color:var(--ink3);margin-bottom:8px;min-height:18px"></div>
+      <div style="font-size:11.5px;color:var(--ink3);margin-bottom:5px">성경 구절 <span style="color:var(--ink3);font-weight:400">(구절 주소만 적습니다)</span></div>
+      <input id="dw-verse" placeholder="예: 베드로전서 3:21" style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:11px;font:13px var(--font);outline:none;margin-bottom:8px"/>
       <div style="font-size:11.5px;color:var(--ink3);margin-bottom:5px">제목</div>
       <input id="dw-title" placeholder="예: Baptism and Salvation" style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:11px;font:13px var(--font);outline:none;margin-bottom:10px"/>
-      <div style="font-size:11.5px;color:var(--ink3);margin-bottom:5px">말씀 본문 <span style="color:var(--ink3);font-weight:400">(자동 입력 또는 직접 수정)</span></div>
-      <textarea id="dw-text" placeholder="구절을 입력하면 ESV 말씀이 자동으로 들어와요..." rows="5" style="width:100%;padding:11px 14px;border:1.5px solid var(--border);border-radius:11px;font:13px var(--font);outline:none;resize:vertical;margin-bottom:18px;line-height:1.6"></textarea>
-      <div id="dw-fetch-msg2" style="display:none"></div>
+      <div style="font-size:11.5px;color:var(--ink3);line-height:1.6;margin-bottom:18px;padding:9px 11px;background:var(--s2);border-radius:9px">📖 말씀 본문은 담지 않습니다. 구절 주소만 적어 두고, 본문은 각자 성경책이나 성경 앱에서 찾아 읽습니다.</div>
       <div style="display:flex;gap:8px">
         <div onclick="document.getElementById('daily-word-modal').style.display='none'" style="flex:1;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--s3);color:var(--ink2);cursor:pointer;font-size:14px">취소</div>
         <div onclick="submitDailyWord()" style="flex:2;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--accent);color:white;cursor:pointer;font-size:14px;font-weight:600">등록하기</div>
@@ -11101,7 +11098,8 @@ const HOME_WIDGETS = {
         (row ? `<div style="display:flex;flex-direction:column;gap:8px">
             ${row.title ? `<div style="font-size:14px;font-weight:700;color:var(--ink);word-break:keep-all">${escHtml(row.title)}</div>` : ''}
             ${row.verse ? `<div style="font-size:12px;font-weight:700;color:var(--adeep)">${escHtml(row.verse)}</div>` : ''}
-            ${row.scripture_text ? `<div style="font-size:13px;color:var(--ink2);line-height:1.75;white-space:pre-wrap;max-height:170px;overflow:auto;word-break:keep-all">${escHtml(row.scripture_text)}</div>` : ''}
+            ${/*  📖 성경 본문은 보여주지 않습니다 — 구절 주소만 둡니다.
+                   저작권 있는 번역본을 앱에 담지 않기로 했습니다. */''}
             ${row.url ? `<a href="${escHtml(row.url)}" target="_blank" style="font-size:12px;font-weight:600;color:var(--accent);text-decoration:none">${t('본문 보기','Open passage')} →</a>` : ''}
           </div>` : hwEmpty(t('오늘 등록된 말씀이 없어요','No word posted today'))));
     }
@@ -19125,6 +19123,86 @@ async function setCommCurrency(target) {
   renderAdminCommunities();
 }
 
+// ════════════════════════════════════════════════════════════════════
+//  📊 공동체 활용도 — 관리 ▸ 공동체 목록의 상태 딱지
+//
+//  선교사님: 「각 공동체가 얼마나 TCS를 잘 활용하고 있는지 한눈에」
+//
+//  ⚠️ 점수 하나로 줄이지 않았습니다. 재 보니 **건수만 세면 거꾸로
+//     읽힙니다** — 아크는 96건 중 94건이 채팅(98%)이라 카톡 대용으로만
+//     쓰고, 프로토스는 308건 중 채팅이 9건(3%)이라 기록만 씁니다.
+//     건수는 비슷한데 상태가 전혀 다릅니다. 그래서 네 가지를 따로 보고
+//     딱지를 붙입니다 — 살아 있나 · 몇 사람이 쓰나 · 무엇에 쓰나.
+//
+//  숫자는 서버 함수 community_usage_30d() 가 한 번에 세 줍니다
+//  (db/공동체_활용도_DB설치.sql). 브라우저에서 표 열일곱 개를 공동체마다
+//  훑으면 느립니다.
+//
+//  🔒 누가 보는가 —
+//     · 총관리자   : 23개 전부
+//     · 부총관리자 : **자기 묶음(공동체 종류)만** — 화면의 visibleCommunities()
+//                    와 똑같은 범위입니다. 리뉴젠 공동체 담당은 21개, 해외
+//                    그룹 담당은 2개가 옵니다.
+//     · 그 아래    : 한 줄도 안 옵니다 (공동체 관리자·행정담당자·간사·
+//                    선생님·학생·학부모 — 실제로 0줄인 것을 확인했습니다)
+//     서버 함수에서 가릅니다. 화면에서 숨기는 것이 아닙니다.
+const USE_BADGE = {
+  good:  { emoji:'🟢', ko:'잘 돌아감', en:'Active',      bg:'#dcfce7', fg:'#15803d' },
+  part:  { emoji:'🟡', ko:'일부만',    en:'Partial',     bg:'#fef3c7', fg:'#8b6914' },
+  chat:  { emoji:'🟠', ko:'채팅만',    en:'Chat only',   bg:'#ffedd5', fg:'#b45309' },
+  stop:  { emoji:'🔴', ko:'멈춤',      en:'Stopped',     bg:'#fee2e2', fg:'#b91c1c' },
+  never: { emoji:'⚪', ko:'시작 안 함', en:'Not started', bg:'var(--s3)', fg:'var(--ink3)' },
+};
+
+//  u = community_usage_30d() 의 한 줄. 없으면 null.
+function useStateOf(u) {
+  if (!u) return null;
+  if (!u.ever) return 'never';          // 한 번도 안 썼다
+  if (!u.acts) return 'stop';           // 쓰다가 30일째 조용하다
+  //  채팅이 거의 전부고 다른 기능이 둘 이하면 「메신저로만 쓰는 중」
+  if (u.acts > 0 && u.chat / u.acts >= 0.85 && u.feats <= 2) return 'chat';
+  //  기능을 넷 이상 쓰고, 멤버의 30% 이상이 손을 댄다
+  const join = u.members > 0 ? u.actors / u.members : 0;
+  if (u.feats >= 4 && join >= 0.30) return 'good';
+  return 'part';
+}
+
+function useBadgeHtml(u) {
+  const k = useStateOf(u);
+  if (!k) return '';
+  const b = USE_BADGE[k];
+  return `<span title="${escAttr(useTipOf(u))}"
+    style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:${b.bg};color:${b.fg};white-space:nowrap">${b.emoji} ${t(b.ko, b.en)}</span>`;
+}
+
+//  딱지에 마우스를 올리면 왜 그 딱지인지 보여 준다
+function useTipOf(u) {
+  if (!u) return '';
+  if (!u.ever) return t('한 번도 쓴 적이 없어요','No activity ever');
+  const join = u.members > 0 ? Math.round(100 * u.actors / u.members) : 0;
+  const chatPct = u.acts > 0 ? Math.round(100 * u.chat / u.acts) : 0;
+  return t(
+    `최근 30일 ${u.acts}건 · 기능 ${u.feats}가지 · 채팅 ${chatPct}% · ${u.members}명 중 ${u.actors}명(${join}%)이 손댐`,
+    `Last 30 days: ${u.acts} entries · ${u.feats} features · ${chatPct}% chat · ${u.actors}/${u.members} people (${join}%)`);
+}
+
+//  카드 아래 한 줄 요약
+function useLineHtml(u) {
+  if (!u) return '';
+  if (!u.ever) return `<span style="font-size:11.5px;color:var(--ink3)">${t('아직 아무도 쓰지 않았어요','Nobody has used it yet')}</span>`;
+  const join = u.members > 0 ? Math.round(100 * u.actors / u.members) : 0;
+  const chatPct = u.acts > 0 ? Math.round(100 * u.chat / u.acts) : 0;
+  const when = u.last_at ? new Date(u.last_at).toLocaleDateString('ko-KR', { month:'numeric', day:'numeric' }) : '-';
+  const bar = (pct, color) => `<span style="display:inline-block;width:46px;height:5px;border-radius:3px;background:var(--s3);vertical-align:middle;overflow:hidden">
+      <span style="display:block;width:${Math.max(0, Math.min(100, pct))}%;height:100%;background:${color}"></span></span>`;
+  return `<span style="font-size:11.5px;color:var(--ink3);display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap">
+    <span title="${escAttr(t('최근 30일에 손댄 사람 ÷ 승인된 멤버','People active in 30 days / approved members'))}">👥 ${bar(join, join>=30?'#15803d':'#b45309')} ${u.actors}/${u.members}</span>
+    <span title="${escAttr(t('최근 30일에 쓴 기능 수 (채팅 뺀)','Features used in 30 days, excluding chat'))}">🧩 ${u.feats}${t('가지','')}</span>
+    ${u.acts ? `<span title="${escAttr(t('최근 30일 활동 중 채팅이 차지하는 몫','Share of chat in the last 30 days'))}">💬 ${chatPct}%</span>` : ''}
+    <span title="${escAttr(t('마지막 활동','Last activity'))}">🕘 ${when}</span>
+  </span>`;
+}
+
 async function renderAdminCommunities() {
   const _seq = _admSeq;
   _viewingComm = null;
@@ -19150,6 +19228,16 @@ async function renderAdminCommunities() {
       if (k) sharedFolders[k.v] = String(r.value || '');
     });
   } catch (_) {}
+  //  📊 활용도 — 서버가 신분을 보고 볼 수 있는 공동체만 돌려줍니다
+  //  (총관리자는 전부, 부총관리자는 자기 묶음만, 그 아래는 0줄).
+  //  함수를 아직 안 깔았으면 조용히 넘어갑니다 — 딱지만 안 보이고
+  //  목록은 그대로 나옵니다.
+  let usage = {};
+  try {
+    const { data: us } = await sb.rpc('community_usage_30d');
+    (us || []).forEach(r => { usage[r.community_id] = r; });
+  } catch (_) { usage = {}; }
+
   const { data: pendingRows } = await sb.from('members').select('community_id').eq('status', 'pending');
   const pendingByComm = {};
   (pendingRows || []).forEach(r => { pendingByComm[r.community_id] = (pendingByComm[r.community_id] || 0) + 1; });
@@ -19242,7 +19330,7 @@ async function renderAdminCommunities() {
                 ${(c.name||'?')[0]}${c.logo_url ? `<img src="${c.logo_url}" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"/>` : ''}
               </div>
               <div>
-                <div style="font-size:15px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap">${c.name}${pendingByComm[c.id] ? `<span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:#fee2e2;color:#dc2626">🔔 승인대기 ${pendingByComm[c.id]}명</span>` : ''}</div>
+                <div style="font-size:15px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap">${c.name}${useBadgeHtml(usage[c.id])}${pendingByComm[c.id] ? `<span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:#fee2e2;color:#dc2626">🔔 승인대기 ${pendingByComm[c.id]}명</span>` : ''}</div>
                 <div style="font-size:12px;color:var(--ink3);margin-top:2px">${c.description||'설명 없음'}</div>
                 <div style="font-size:11px;color:var(--ink3);margin-top:3px">생성일: ${new Date(c.created_at).toLocaleDateString('ko-KR')}</div>
               </div>
@@ -19261,6 +19349,8 @@ async function renderAdminCommunities() {
               ` : '<span style="font-size:11px;color:var(--ink3);padding:0 4px">기본</span>')}
             </div>
           </div>
+
+          ${usage[c.id] ? `<div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--border)">${useLineHtml(usage[c.id])}</div>` : ''}
 
           <!-- 해당 공동체 멤버 수 -->
           <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;gap:16px">
@@ -23803,64 +23893,24 @@ function showDailyWordForm(dateStr) {
   document.getElementById('dw-url').value = '';
   document.getElementById('dw-verse').value = '';
   document.getElementById('dw-title').value = '';
-  document.getElementById('dw-text').value = '';
-  const msg = document.getElementById('dw-fetch-msg');
-  if (msg) msg.style.display = 'none';
   document.getElementById('daily-word-modal').style.display = 'flex';
 }
 
-let _scriptureTimer = null;
-function scheduleScriptureFetch() {
-  clearTimeout(_scriptureTimer);
-  const msg = document.getElementById('dw-fetch-msg');
-  msg.textContent = '입력 중...';
-  msg.style.color = 'var(--ink3)';
-  _scriptureTimer = setTimeout(fetchScripture, 1500);
-}
-
-async function fetchScripture() {
-  const verse = document.getElementById('dw-verse').value.trim();
-  const msg = document.getElementById('dw-fetch-msg');
-  if (!verse) { msg.textContent = ''; return; }
-
-  msg.textContent = '📖 말씀 가져오는 중...';
-  msg.style.color = 'var(--ink3)';
-
-  try {
-    // Bible API (공개 무료 API)
-    const encoded = encodeURIComponent(verse);
-    const res = await fetch(`https://bible-api.com/${encoded}?translation=esv`);
-    const data = await res.json();
-
-    if (data.text) {
-      // 구절 번호 포함해서 표시
-      let text = '';
-      if (data.verses && data.verses.length > 1) {
-        text = data.verses.map(v => `[${v.verse}] ${v.text.trim()}`).join('\n');
-      } else {
-        text = data.text.trim();
-      }
-      document.getElementById('dw-text').value = text;
-      msg.textContent = '✅ ESV 말씀을 가져왔어요!';
-      msg.style.color = 'var(--sage)';
-    } else {
-      throw new Error('no text');
-    }
-  } catch(e) {
-    msg.textContent = '⚠️ 구절을 찾을 수 없어요. 직접 입력해주세요 (예: 1 Peter 3:21)';
-    msg.style.color = 'var(--gold)';
-  }
-}
-
+//  📖 성경 본문은 앱에 담지 않습니다.
+//  전에는 bible-api.com 에서 ESV 본문을 받아 와 묵상에 저장했습니다.
+//  ESV(Crossway)·개역개정(대한성서공회)·NIV(Biblica) 는 모두 저작권이 있는
+//  번역본입니다. 공개 API 로 받아올 수 있다고 해서 앱에 실어도 되는 것은
+//  아닙니다. 구절 주소(예: 창세기 1:1)만 적어 두고, 본문은 각자 성경책이나
+//  성경 앱에서 찾아 읽습니다. (2026-11-27 선교사님 지시)
 async function submitDailyWord() {
   const url = document.getElementById('dw-url').value.trim();
   const verse = document.getElementById('dw-verse').value.trim();
   const title = document.getElementById('dw-title').value.trim();
-  const scriptureText = document.getElementById('dw-text').value.trim();
   if (!url) { document.getElementById('dw-url').style.borderColor='var(--rose)'; return; }
   await sb.from('daily_word').upsert({
     date: dailyWordDate, url, verse, title,
-    scripture_text: scriptureText || null,
+    //  ⚠️ 본문은 담지 않습니다. 옛 줄에 남아 있으면 같이 지웁니다.
+    scripture_text: null,
     created_by: ME.id,
     community_id: CID(),
   }, { onConflict: 'date,community_id' });
