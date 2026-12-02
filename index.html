@@ -19087,6 +19087,77 @@ async function setCommCurrency(target) {
   renderAdminCommunities();
 }
 
+// ════════════════════════════════════════════════════════════════════
+//  📊 공동체 활용도 — 관리 ▸ 공동체 목록의 상태 딱지
+//
+//  선교사님: 「각 공동체가 얼마나 TCS를 잘 활용하고 있는지 한눈에」
+//
+//  ⚠️ 점수 하나로 줄이지 않았습니다. 재 보니 **건수만 세면 거꾸로
+//     읽힙니다** — 아크는 96건 중 94건이 채팅(98%)이라 카톡 대용으로만
+//     쓰고, 프로토스는 308건 중 채팅이 9건(3%)이라 기록만 씁니다.
+//     건수는 비슷한데 상태가 전혀 다릅니다. 그래서 네 가지를 따로 보고
+//     딱지를 붙입니다 — 살아 있나 · 몇 사람이 쓰나 · 무엇에 쓰나.
+//
+//  숫자는 서버 함수 community_usage_30d() 가 한 번에 세 줍니다
+//  (db/공동체_활용도_DB설치.sql). 브라우저에서 표 열일곱 개를 공동체마다
+//  훑으면 느립니다. 총관리자만 부를 수 있습니다.
+const USE_BADGE = {
+  good:  { emoji:'🟢', ko:'잘 돌아감', en:'Active',      bg:'#dcfce7', fg:'#15803d' },
+  part:  { emoji:'🟡', ko:'일부만',    en:'Partial',     bg:'#fef3c7', fg:'#8b6914' },
+  chat:  { emoji:'🟠', ko:'채팅만',    en:'Chat only',   bg:'#ffedd5', fg:'#b45309' },
+  stop:  { emoji:'🔴', ko:'멈춤',      en:'Stopped',     bg:'#fee2e2', fg:'#b91c1c' },
+  never: { emoji:'⚪', ko:'시작 안 함', en:'Not started', bg:'var(--s3)', fg:'var(--ink3)' },
+};
+
+//  u = community_usage_30d() 의 한 줄. 없으면 null.
+function useStateOf(u) {
+  if (!u) return null;
+  if (!u.ever) return 'never';          // 한 번도 안 썼다
+  if (!u.acts) return 'stop';           // 쓰다가 30일째 조용하다
+  //  채팅이 거의 전부고 다른 기능이 둘 이하면 「메신저로만 쓰는 중」
+  if (u.acts > 0 && u.chat / u.acts >= 0.85 && u.feats <= 2) return 'chat';
+  //  기능을 넷 이상 쓰고, 멤버의 30% 이상이 손을 댄다
+  const join = u.members > 0 ? u.actors / u.members : 0;
+  if (u.feats >= 4 && join >= 0.30) return 'good';
+  return 'part';
+}
+
+function useBadgeHtml(u) {
+  const k = useStateOf(u);
+  if (!k) return '';
+  const b = USE_BADGE[k];
+  return `<span title="${escAttr(useTipOf(u))}"
+    style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:${b.bg};color:${b.fg};white-space:nowrap">${b.emoji} ${t(b.ko, b.en)}</span>`;
+}
+
+//  딱지에 마우스를 올리면 왜 그 딱지인지 보여 준다
+function useTipOf(u) {
+  if (!u) return '';
+  if (!u.ever) return t('한 번도 쓴 적이 없어요','No activity ever');
+  const join = u.members > 0 ? Math.round(100 * u.actors / u.members) : 0;
+  const chatPct = u.acts > 0 ? Math.round(100 * u.chat / u.acts) : 0;
+  return t(
+    `최근 30일 ${u.acts}건 · 기능 ${u.feats}가지 · 채팅 ${chatPct}% · ${u.members}명 중 ${u.actors}명(${join}%)이 손댐`,
+    `Last 30 days: ${u.acts} entries · ${u.feats} features · ${chatPct}% chat · ${u.actors}/${u.members} people (${join}%)`);
+}
+
+//  카드 아래 한 줄 요약
+function useLineHtml(u) {
+  if (!u) return '';
+  if (!u.ever) return `<span style="font-size:11.5px;color:var(--ink3)">${t('아직 아무도 쓰지 않았어요','Nobody has used it yet')}</span>`;
+  const join = u.members > 0 ? Math.round(100 * u.actors / u.members) : 0;
+  const chatPct = u.acts > 0 ? Math.round(100 * u.chat / u.acts) : 0;
+  const when = u.last_at ? new Date(u.last_at).toLocaleDateString('ko-KR', { month:'numeric', day:'numeric' }) : '-';
+  const bar = (pct, color) => `<span style="display:inline-block;width:46px;height:5px;border-radius:3px;background:var(--s3);vertical-align:middle;overflow:hidden">
+      <span style="display:block;width:${Math.max(0, Math.min(100, pct))}%;height:100%;background:${color}"></span></span>`;
+  return `<span style="font-size:11.5px;color:var(--ink3);display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap">
+    <span title="${escAttr(t('최근 30일에 손댄 사람 ÷ 승인된 멤버','People active in 30 days / approved members'))}">👥 ${bar(join, join>=30?'#15803d':'#b45309')} ${u.actors}/${u.members}</span>
+    <span title="${escAttr(t('최근 30일에 쓴 기능 수 (채팅 뺀)','Features used in 30 days, excluding chat'))}">🧩 ${u.feats}${t('가지','')}</span>
+    ${u.acts ? `<span title="${escAttr(t('최근 30일 활동 중 채팅이 차지하는 몫','Share of chat in the last 30 days'))}">💬 ${chatPct}%</span>` : ''}
+    <span title="${escAttr(t('마지막 활동','Last activity'))}">🕘 ${when}</span>
+  </span>`;
+}
+
 async function renderAdminCommunities() {
   const _seq = _admSeq;
   _viewingComm = null;
@@ -19112,6 +19183,14 @@ async function renderAdminCommunities() {
       if (k) sharedFolders[k.v] = String(r.value || '');
     });
   } catch (_) {}
+  //  📊 활용도 — 총관리자만 볼 수 있고, 표를 아직 안 깔았으면 조용히 넘어간다
+  //  (딱지만 안 보이고 목록은 그대로 나옵니다)
+  let usage = {};
+  try {
+    const { data: us } = await sb.rpc('community_usage_30d');
+    (us || []).forEach(r => { usage[r.community_id] = r; });
+  } catch (_) { usage = {}; }
+
   const { data: pendingRows } = await sb.from('members').select('community_id').eq('status', 'pending');
   const pendingByComm = {};
   (pendingRows || []).forEach(r => { pendingByComm[r.community_id] = (pendingByComm[r.community_id] || 0) + 1; });
@@ -19204,7 +19283,7 @@ async function renderAdminCommunities() {
                 ${(c.name||'?')[0]}${c.logo_url ? `<img src="${c.logo_url}" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"/>` : ''}
               </div>
               <div>
-                <div style="font-size:15px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap">${c.name}${pendingByComm[c.id] ? `<span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:#fee2e2;color:#dc2626">🔔 승인대기 ${pendingByComm[c.id]}명</span>` : ''}</div>
+                <div style="font-size:15px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap">${c.name}${useBadgeHtml(usage[c.id])}${pendingByComm[c.id] ? `<span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;background:#fee2e2;color:#dc2626">🔔 승인대기 ${pendingByComm[c.id]}명</span>` : ''}</div>
                 <div style="font-size:12px;color:var(--ink3);margin-top:2px">${c.description||'설명 없음'}</div>
                 <div style="font-size:11px;color:var(--ink3);margin-top:3px">생성일: ${new Date(c.created_at).toLocaleDateString('ko-KR')}</div>
               </div>
@@ -19223,6 +19302,8 @@ async function renderAdminCommunities() {
               ` : '<span style="font-size:11px;color:var(--ink3);padding:0 4px">기본</span>')}
             </div>
           </div>
+
+          ${usage[c.id] ? `<div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--border)">${useLineHtml(usage[c.id])}</div>` : ''}
 
           <!-- 해당 공동체 멤버 수 -->
           <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;gap:16px">
