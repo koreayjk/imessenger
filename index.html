@@ -19100,7 +19100,16 @@ async function setCommCurrency(target) {
 //
 //  숫자는 서버 함수 community_usage_30d() 가 한 번에 세 줍니다
 //  (db/공동체_활용도_DB설치.sql). 브라우저에서 표 열일곱 개를 공동체마다
-//  훑으면 느립니다. 총관리자만 부를 수 있습니다.
+//  훑으면 느립니다.
+//
+//  🔒 누가 보는가 —
+//     · 총관리자   : 23개 전부
+//     · 부총관리자 : **자기 묶음(공동체 종류)만** — 화면의 visibleCommunities()
+//                    와 똑같은 범위입니다. 리뉴젠 공동체 담당은 21개, 해외
+//                    그룹 담당은 2개가 옵니다.
+//     · 그 아래    : 한 줄도 안 옵니다 (공동체 관리자·행정담당자·간사·
+//                    선생님·학생·학부모 — 실제로 0줄인 것을 확인했습니다)
+//     서버 함수에서 가릅니다. 화면에서 숨기는 것이 아닙니다.
 const USE_BADGE = {
   good:  { emoji:'🟢', ko:'잘 돌아감', en:'Active',      bg:'#dcfce7', fg:'#15803d' },
   part:  { emoji:'🟡', ko:'일부만',    en:'Partial',     bg:'#fef3c7', fg:'#8b6914' },
@@ -19183,8 +19192,10 @@ async function renderAdminCommunities() {
       if (k) sharedFolders[k.v] = String(r.value || '');
     });
   } catch (_) {}
-  //  📊 활용도 — 총관리자만 볼 수 있고, 표를 아직 안 깔았으면 조용히 넘어간다
-  //  (딱지만 안 보이고 목록은 그대로 나옵니다)
+  //  📊 활용도 — 서버가 신분을 보고 볼 수 있는 공동체만 돌려줍니다
+  //  (총관리자는 전부, 부총관리자는 자기 묶음만, 그 아래는 0줄).
+  //  함수를 아직 안 깔았으면 조용히 넘어갑니다 — 딱지만 안 보이고
+  //  목록은 그대로 나옵니다.
   let usage = {};
   try {
     const { data: us } = await sb.rpc('community_usage_30d');

@@ -19,6 +19,7 @@
 //   ④ 한 줄 요약에 참여율·기능수·채팅%·마지막날이 나온다
 //   ⑤ 함수가 없는 서버에서도 목록이 그대로 나온다 (딱지만 안 보임)
 const { launch, openApp, ok, done } = require('./_harness');
+const fs = require('fs');
 
 const U = (o) => Object.assign(
   { members:10, actors:5, acts:100, chat:10, feats:5, ever:true, last_at:'2026-12-01T00:00:00Z' }, o);
@@ -139,6 +140,100 @@ console.log('\n⑤ 아직 SQL 을 안 돌린 서버');
      '공동체 목록은 그대로 다 나온다');
   ok(r.badges === 0, '딱지만 안 보인다', r.badges);
   await pg.close();
+}
+
+// ── ⑥ 부총관리자는 자기 묶음만 ──────────────────────────────
+//
+//  선교사님: 「각 부총리더들도 자신들 단체의 공동체를 볼수있게 해줘」
+//
+//  가르는 곳은 **서버 함수**입니다 (db/공동체_활용도_DB설치.sql).
+//  실제 운영 DB 로 재 보니 —
+//    · 총관리자(Moses)              23개 전부
+//    · 부총관리자 Clara (IM HQ)     21개 (리뉴젠 공동체 묶음)
+//    · 부총관리자 Nayeon (IMOHP)     2개 (해외 그룹 묶음)
+//    · 공동체 관리자·행정담당자·간사·선생님·학생·학부모  0개
+//  21 + 2 = 23 으로 딱 맞습니다.
+//
+//  여기서 재는 것은 화면 쪽입니다 — 서버가 준 줄만큼 딱지가 붙고,
+//  다른 묶음 공동체는 애초에 카드가 안 나온다.
+console.log('\n⑥ 부총관리자가 보는 범위');
+{
+  const pg = await openApp(b, { as:'teacher' });
+  const r = await pg.evaluate(async () => {
+    ME.community_role = 'vice_admin';
+    ME.community_id   = 'c1';
+    window.__DB.communities = [
+      { id:'c1', name:'우리 본부',   kind:'community', color:'#1d3a5f', created_at:'2026-01-01T00:00:00Z' },
+      { id:'c2', name:'같은 묶음',   kind:'community', color:'#2a7a5a', created_at:'2026-02-01T00:00:00Z' },
+      { id:'c3', name:'해외 그룹네', kind:'overseas',  color:'#7a2a5a', created_at:'2026-03-01T00:00:00Z' },
+    ];
+    window.__DB.members = [];
+    //  서버가 하는 일을 그대로 흉내 낸다 — 같은 묶음 두 줄만 돌려준다
+    const realRpc = sb.rpc;
+    sb.rpc = (name, ...rest) => name === 'community_usage_30d'
+      ? Promise.resolve({ data: [
+          { community_id:'c1', members:10, actors:5, acts:100, chat:10, feats:5, ever:true,  last_at:'2026-12-01T00:00:00Z' },
+          { community_id:'c2', members:4,  actors:3, acts:96,  chat:94, feats:2, ever:true,  last_at:'2026-11-11T00:00:00Z' },
+        ] })
+      : realRpc.call(sb, name, ...rest);
+    document.getElementById('admin-content') ||
+      document.body.insertAdjacentHTML('beforeend', '<div id="admin-content"></div>');
+    await renderAdminCommunities();
+    await new Promise(r => setTimeout(r, 400));
+    sb.rpc = realRpc;
+    const box = document.getElementById('admin-content');
+    const txt = box.innerText;
+    //  ⚠️ onclick 으로 카드를 찾으면 안 됩니다 — 부총관리자에게는 남의
+    //     공동체 카드에 「수정·삭제」 단추가 없어서 onclick 이 아예 없습니다.
+    //     이름이 적힌 카드를 찾습니다.
+    const badgeIn = (name) => {
+      const card = [...box.querySelectorAll('.adm-card')]
+        .find(x => x.innerText.includes(name));
+      if (!card) return '(카드 없음)';
+      const sp = card.querySelector('[title*="최근 30일"]');
+      return sp ? sp.textContent.trim() : '(딱지 없음)';
+    };
+    return { txt, c1: badgeIn('우리 본부'), c2: badgeIn('같은 묶음'),
+             badges: box.querySelectorAll('[title*="최근 30일"]').length };
+  });
+  ok(/우리 본부/.test(r.txt) && /같은 묶음/.test(r.txt),
+     '같은 묶음 공동체는 목록에 나온다');
+  ok(!/해외 그룹네/.test(r.txt),
+     '다른 묶음 공동체는 애초에 안 나온다 ← visibleCommunities()');
+  ok(/잘 돌아감/.test(r.c1), '내 본부에 딱지가 붙는다', r.c1);
+  ok(/채팅만/.test(r.c2),   '같은 묶음 다른 공동체에도 붙는다', r.c2);
+  await pg.close();
+}
+
+// ── ⑦ 설치 SQL 이 같은 규칙인가 ─────────────────────────────
+//
+//  ⚠️ 여기서 한 번 틀렸습니다 — 처음에 종류를 community·academy 둘만
+//     적어서 세 번째인 overseas(해외 그룹)가 조용히 'community' 로
+//     삼켜졌습니다. 그러면 해외 그룹 담당 부총관리자에게 리뉴젠 공동체
+//     21개가 다 보입니다. index.html 의 COMM_KINDS 주석이 바로 그
+//     실수를 경고하고 있었는데 SQL 에서 되풀이했습니다.
+console.log('\n⑦ 설치 SQL');
+{
+  const sql = fs.readFileSync(__dirname + '/../db/공동체_활용도_DB설치.sql', 'utf8');
+  ok(/is_vice_admin\(\)/.test(sql),      '부총관리자를 본다');
+  ok(/is_improve_admin\(\)/.test(sql),   '총관리자도 그대로 본다');
+  ok(!/where g\.ok/.test(sql),           '옛 「총관리자만」 guard 가 안 남아 있다');
+  //  종류 세 가지가 다 적혀 있어야 한다
+  const kinds = (sql.match(/'community','academy','overseas'/) || [])[0];
+  ok(!!kinds, 'comm_kind_of 가 종류 세 가지를 다 안다', String(kinds));
+  ok(/comm_kind_of\(c\.kind\) = me\.my_kind/.test(sql),
+     '내 묶음과 같은 공동체만 돌려준다');
+  ok(/m2\.status = 'approved'/.test(sql),
+     '손댄 사람은 승인된 멤버만 센다 (111% 사고 방지)');
+  //  화면과 목록이 어긋나면 안 된다 — index.html 의 COMM_KINDS 와 맞춘다
+  //  ⚠️ `{ v: '...' }` 를 파일 전체에서 긁으면 다른 배열(mine·comm·cross)까지
+  //     걸립니다. COMM_KINDS 블록만 잘라서 읽습니다.
+  const src = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const block = (src.match(/const COMM_KINDS = \[([\s\S]*?)\];/) || [])[1] || '';
+  const uiKinds = [...block.matchAll(/v: '([a-z]+)'/g)].map(m => m[1]);
+  ok(uiKinds.length === 3, '화면 종류는 세 가지다', uiKinds.join(','));
+  ok(uiKinds.length && uiKinds.every(k => sql.includes("'" + k + "'")),
+     '화면 COMM_KINDS 의 모든 종류가 SQL 에도 있다', uiKinds.join(','));
 }
 
 await b.close();
