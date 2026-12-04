@@ -25869,7 +25869,38 @@ const APPR_BUILTINS = [
     fields:[{key:'body',label:t('내용','Content'),type:'textarea'}], items:{enabled:false} },
 ];
 const apprInp = 'width:100%;height:40px;padding:0 12px;border:1.5px solid var(--border);border-radius:9px;font:14px var(--font);color:var(--ink);background:var(--surface);outline:none';
-const apprWon = n => (Number(n)||0).toLocaleString('ko-KR') + '원';
+// 💱 전자결재 금액 — 공동체가 쓰는 돈 단위를 따릅니다 (원 ₩ · 달러 $ · 페소 ₱).
+//
+// ⚠️ 전에는 '원' 이 박혀 있었습니다. 그래서 미국·필리핀 공동체가 달러나
+//    페소로 적어도 화면과 인쇄물에 「1,250원」 으로 나왔습니다. 돈 액수는
+//    결재하는 분이 보고 판단하는 값이라, 단위가 틀리면 결재가 틀립니다.
+//
+// 돈 단위는 **문서마다** form_data._cur 에 같이 저장합니다. 공동체가 나중에
+// 돈 단위를 바꿔도 옛 문서는 그때 적은 단위 그대로 보여야 합니다 — 지나간
+// 지출결의서의 숫자가 오늘 설정 때문에 달라지면 안 됩니다.
+// _cur 이 없는 문서는 원입니다 (그때는 원밖에 없었습니다).
+function apprCur(fd) { const c = fd && fd._cur; return CURRENCIES[c] ? c : '원'; }
+function apprDraftCur() { return (apprDraft && CURRENCIES[apprDraft.cur]) ? apprDraft.cur : '원'; }
+const apprMoney = (v, cur) => allowMoney(v, CURRENCIES[cur] ? cur : '원');
+
+// 작성 화면의 돈 단위 고르는 칸. 기본값은 공동체 설정(COMM_CUR)이지만,
+// 해외 물품을 달러로 사는 일처럼 문서마다 다를 수 있어 바꿀 수 있게 둡니다.
+function apprCurPickHtml() {
+  const cur = apprDraftCur();
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:9px;flex-wrap:wrap">
+    <span style="font-size:11.5px;color:var(--ink3);font-weight:600">${t('돈 단위','Currency')}</span>
+    <div style="display:inline-flex;background:var(--s2);border:1px solid var(--border);border-radius:9px;padding:2px">
+      ${Object.keys(CURRENCIES).map(v => `<button type="button" onclick="apprSetCur('${v}')"
+        style="height:28px;padding:0 12px;border:none;border-radius:7px;cursor:pointer;font:700 12px var(--font);white-space:nowrap;background:${cur===v?'#1d3a5f':'transparent'};color:${cur===v?'#fff':'var(--ink2)'}">${curOf(v).sign} ${escHtml(t(curOf(v).ko.split(' ')[0], curOf(v).en.split(' ')[0]))}</button>`).join('')}
+    </div>
+  </div>`;
+}
+function apprSetCur(v) {
+  if (!CURRENCIES[v] || !apprDraft) return;
+  apprDraft.cur = v;
+  const box = document.getElementById('appr-items');
+  if (box) box.innerHTML = apprItemsHtml();
+}
 
 let apprSubMode = 'new';
 let apprTemplates = [];        // 공동체 등록 양식(DB)
@@ -25974,6 +26005,9 @@ function startApprCompose(id, builtin) {
     items: items.enabled ? [{}] : [],
     attachments: [], line: [], shares: [],
     orgId: tcsSelectedOrgId || (tcsOrgs[0] && tcsOrgs[0].id) || '',
+    //  돈 단위는 공동체 설정(관리 ▸ 공동체 설정)으로 시작하고, 이 문서에서만
+    //  바꿀 수 있습니다 — 해외 물품을 달러로 사는 일이 있습니다.
+    cur: CURRENCIES[COMM_CUR] ? COMM_CUR : '원',
   };
   renderApprMain();
 }
@@ -26017,6 +26051,9 @@ async function startApprRedo(id){
       fileUrl: (tpl && tpl.file_url) || null,
     },
     items: meta.enabled ? ((fd._items || []).length ? fd._items.map(r => ({...r})) : [{}]) : [],
+    //  ⚠️ 공동체 설정이 아니라 **그 문서에 적힌 단위**를 그대로 씁니다.
+    //     반려된 문서를 고치는 중에 단위가 바뀌면 액수가 달라집니다.
+    cur: apprCur(fd),
     attachments: (d.attachments || []).map(f => ({...f})),
     line:   (d.line   || []).map(a => ({ approver_id:a.approver_id, approver_name:a.approver_name })),
     shares: (d.shares || []).map(s => ({ member_id:s.member_id, member_name:s.member_name })),
@@ -26124,20 +26161,25 @@ function apprFieldHtml(f, val){
 function apprItemsHtml(){
   const it = apprDraft.template.items; if (!it || !it.enabled) return '';
   const cols = it.columns;
+  const cur = (apprDraft.cur = apprDraftCur());
+  //  ⚠️ 금액칸에 step 을 안 주면 1 단위가 되어서, 달러·페소의 12.50 을
+  //     브라우저가 잘못된 값으로 봅니다. 통화마다 단위가 다릅니다.
+  const numAttr = `type="number" step="${curStep(cur)}" inputmode="decimal"`;
   const rows = apprDraft.items.map((row,i)=>`<tr>
-    ${cols.map(c=>`<td style="padding:3px"><input value="${escAttr(row[c.key]||'')}" ${c.type==='number'?'type="number"':''} oninput="apprItemEdit(${i},'${c.key}',this.value)" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;font:13px var(--font)${c.type==='number'?';text-align:right':''}"/></td>`).join('')}
+    ${cols.map(c=>`<td style="padding:3px"><input value="${escAttr(row[c.key]||'')}" ${c.type==='number'?numAttr:''} oninput="apprItemEdit(${i},'${c.key}',this.value)" style="width:100%;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:7px;font:13px var(--font)${c.type==='number'?';text-align:right':''}"/></td>`).join('')}
     <td style="padding:3px;width:26px;text-align:center"><button onclick="apprRemoveItem(${i})" style="border:none;background:transparent;color:#c0392b;cursor:pointer;font-size:13px">✕</button></td>
   </tr>`).join('');
   const sum = apprDraft.items.reduce((a,r)=>a+(Number(r[it.sumKey])||0),0);
-  return `<table style="width:100%;border-collapse:collapse">
+  return `${apprCurPickHtml()}
+    <table style="width:100%;border-collapse:collapse">
     <thead><tr>${cols.map(c=>`<th style="text-align:left;font-size:11px;color:var(--ink3);padding:2px 8px">${c.label}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows}</tbody></table>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
       <button onclick="apprAddItem()" style="height:30px;padding:0 12px;border:1px dashed var(--border);background:var(--surface);border-radius:8px;cursor:pointer;font:600 12px var(--font);color:var(--ink2)">${t('＋ 행 추가','＋ Add row')}</button>
-      <div style="font-size:13px;font-weight:700">${it.sumLabel}: <span id="appr-sum">${apprWon(sum)}</span></div>
+      <div style="font-size:13px;font-weight:700">${it.sumLabel}: <span id="appr-sum">${apprMoney(sum, cur)}</span></div>
     </div>`;
 }
-function apprItemEdit(i,key,val){ apprDraft.items[i][key]=val; const it=apprDraft.template.items; const sum=apprDraft.items.reduce((a,r)=>a+(Number(r[it.sumKey])||0),0); const el=document.getElementById('appr-sum'); if(el) el.textContent=apprWon(sum); }
+function apprItemEdit(i,key,val){ apprDraft.items[i][key]=val; const it=apprDraft.template.items; const sum=apprDraft.items.reduce((a,r)=>a+(Number(r[it.sumKey])||0),0); const el=document.getElementById('appr-sum'); if(el) el.textContent=apprMoney(sum, apprDraft.cur); }
 function apprAddItem(){ apprDraft.items.push({}); document.getElementById('appr-items').innerHTML=apprItemsHtml(); }
 function apprRemoveItem(i){ apprDraft.items.splice(i,1); if(!apprDraft.items.length) apprDraft.items.push({}); document.getElementById('appr-items').innerHTML=apprItemsHtml(); }
 
@@ -26271,7 +26313,9 @@ async function submitApprDoc(){
   if(!title){ showUploadToast(window.t('제목을 입력하세요','Please enter a title')); return; }
   if(!apprDraft.line.length){ showUploadToast(window.t('결재자를 1명 이상 지정하세요','Please add at least one approver')); return; }
   const t = apprDraft.template;
-  const form_data = { _fields: t.fields, _src: t.srcId || null };
+  //  ⚠️ 돈 단위를 문서에 같이 남깁니다. 안 남기면 공동체가 뒤에 단위를
+  //     바꿀 때 지나간 문서의 액수가 통째로 달라집니다.
+  const form_data = { _fields: t.fields, _src: t.srcId || null, _cur: apprDraftCur() };
   const _org = tcsOrgs.find(o => o.id === (document.getElementById('appr-org')?.value || apprDraft.orgId));
   if (_org) form_data._org = { id:_org.id, name:_org.name||'', logo:_org.logo_url||'', address:_org.address||'' };
   t.fields.forEach(f=>{ const el=document.getElementById('appr-f-'+f.key); if(el) form_data[f.key]=el.value; });
@@ -26607,11 +26651,11 @@ function apprFormReadHtml(fd){
   const fields = fd._fields || [];
   let h = fields.filter(f=>String(fd[f.key]||'').trim()).map(f=>`<div style="margin-bottom:9px"><div style="font-size:11px;color:var(--ink3);font-weight:700">${escHtml(f.label)}</div><div style="font-size:14px;color:var(--ink);white-space:pre-wrap;line-height:1.6">${escHtml(fd[f.key])}</div></div>`).join('');
   if(fd._items && fd._itemsMeta && fd._items.length){
-    const it=fd._itemsMeta, cols=it.columns;
+    const it=fd._itemsMeta, cols=it.columns, cur=apprCur(fd);
     h += `<div style="margin-top:12px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
       <thead><tr>${cols.map(c=>`<th style="text-align:${c.type==='number'?'right':'left'};background:#f1f5f9;padding:7px 9px;font-size:11.5px;color:var(--ink2)">${c.label}</th>`).join('')}</tr></thead>
-      <tbody>${fd._items.map(r=>`<tr>${cols.map(c=>`<td style="padding:7px 9px;border-bottom:1px solid var(--border);${c.type==='number'?'text-align:right':''}">${escHtml(c.type==='number'?apprWon(r[c.key]||0):(r[c.key]||''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <div style="text-align:right;font-weight:800;margin-top:8px;font-size:15px;color:var(--adeep)">${it.sumLabel}: ${apprWon((fd._items||[]).reduce((a,r)=>a+(Number(r[it.sumKey])||0),0))}</div>`;
+      <tbody>${fd._items.map(r=>`<tr>${cols.map(c=>`<td style="padding:7px 9px;border-bottom:1px solid var(--border);${c.type==='number'?'text-align:right':''}">${escHtml(c.type==='number'?apprMoney(r[c.key]||0, cur):(r[c.key]||''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <div style="text-align:right;font-weight:800;margin-top:8px;font-size:15px;color:var(--adeep)">${it.sumLabel}: ${apprMoney((fd._items||[]).reduce((a,r)=>a+(Number(r[it.sumKey])||0),0), cur)}</div>`;
   }
   return h || `<div style="color:var(--ink3);font-size:12.5px">${t('내용 없음','No content')}</div>`;
 }
@@ -26777,18 +26821,23 @@ function printApprDoc(id){
     let itemsTbl = '', wonLine = '';
     if (fd._items && fd._itemsMeta && fd._items.length){
       const it = fd._itemsMeta, cols = it.columns || [];
+      const cur = apprCur(fd);
       const total = fd._items.reduce((a,r)=>a+(Number(r[it.sumKey])||0),0);
       const sumIdx = cols.findIndex(c => c.key === it.sumKey);
-      const body = fd._items.map((r,i)=>`<tr><td class="c">${i+1}</td>${cols.map(c=>`<td class="${c.type==='number'?'r':''}">${escHtml(c.type==='number'?apprWon(r[c.key]||0):(r[c.key]||''))}</td>`).join('')}</tr>`).join('');
+      const body = fd._items.map((r,i)=>`<tr><td class="c">${i+1}</td>${cols.map(c=>`<td class="${c.type==='number'?'r':''}">${escHtml(c.type==='number'?apprMoney(r[c.key]||0, cur):(r[c.key]||''))}</td>`).join('')}</tr>`).join('');
       const totRow = (sumIdx === cols.length-1)
-        ? `<tr class="tot"><td class="c" colspan="${cols.length}">${escHtml(it.sumLabel||t('합 계','Total'))}</td><td class="r">${apprWon(total)}</td></tr>`
-        : `<tr class="tot"><td class="c" colspan="${sumIdx+1}">${escHtml(it.sumLabel||t('합 계','Total'))}</td><td class="r">${apprWon(total)}</td>${'<td></td>'.repeat(Math.max(0, cols.length-sumIdx-1))}</tr>`;
+        ? `<tr class="tot"><td class="c" colspan="${cols.length}">${escHtml(it.sumLabel||t('합 계','Total'))}</td><td class="r">${apprMoney(total, cur)}</td></tr>`
+        : `<tr class="tot"><td class="c" colspan="${sumIdx+1}">${escHtml(it.sumLabel||t('합 계','Total'))}</td><td class="r">${apprMoney(total, cur)}</td>${'<td></td>'.repeat(Math.max(0, cols.length-sumIdx-1))}</tr>`;
       itemsTbl = `<div class="asec">${escHtml(t('내 역','Details'))}</div>
         <table class="items"><thead><tr><th class="no">No</th>${cols.map(c=>`<th${c.type==='number'?' class="amt"':''}>${escHtml(c.label)}</th>`).join('')}</tr></thead>
         <tbody>${body}${totRow}</tbody></table>`;
+      //  ⚠️ 「일금 …원정」 은 원일 때만 씁니다. 달러·페소에 '원정' 을 붙이면
+      //     금액을 잘못 적은 서류가 됩니다.
       wonLine = APP_LANG === 'en'
-        ? `<div class="won">Total <b>${apprWon(total)}</b></div>`
-        : `<div class="won">일금 <b>${apprNumToKorean(total)}원정</b> (${apprWon(total)})</div>`;
+        ? `<div class="won">Total <b>${apprMoney(total, cur)}</b></div>`
+        : (cur === '원'
+            ? `<div class="won">일금 <b>${apprNumToKorean(total)}원정</b> (${apprMoney(total, cur)})</div>`
+            : `<div class="won">합 계 <b>${apprMoney(total, cur)}</b></div>`);
     }
 
     // ── 결재 의견 / 반려 사유 ──
