@@ -30760,7 +30760,78 @@ function finStmtGo() {
   finStatementPdf(sid, from, to);
 }
 
-function finStatementPdf(studentId, from, to) {
+// ════════════════════════════════════════════════════════════════════
+//  🧾 용돈 사용내역서 / 예치금 거래내역서 — 인쇄물 모양
+//
+//  선교사님: 「용돈 pdf 양식이 좀 멋이 없네 프로페셔널하게 만들어줘」
+//
+//  나온 PDF 를 보고 고친 것 —
+//   ⚠️ **머리글이 비어 있었습니다.** 파란 줄만 있고 기관 이름이 없었습니다.
+//      재정 화면이 기관 정보(record_orgs)를 안 읽어서 printOrgInfo() 가 빈
+//      이름을 돌려줬습니다. 이제 먼저 읽습니다 (생기부·결재가 하는 그대로).
+//   · 둥근 파스텔 칸 네 개로 요약하던 것 → **선이 있는 요약표**. 둥근 칸은
+//     앱 화면처럼 보이지 가계부 내역서처럼 보이지 않습니다.
+//   · 「성명·기간」 을 제목 밑 작은 글씨로 흘리던 것 → **머리 정보표**로.
+//   · 분류와 메모를 「기타 · 자연사박물관」 처럼 한 칸에 붙이던 것 →
+//     **분류 / 내용 두 칸**으로 나눕니다.
+//   · 한글이 「조지부시 박물관 입 / 장료」 처럼 단어 가운데서 잘렸습니다 →
+//     word-break: keep-all.
+//   · 숫자 폭이 들쑥날쑥해 자리가 안 맞던 것 → tabular-nums 로 자릿수 정렬.
+//   · 잔액이 마이너스여도 까맣게 나왔습니다 → 빨갛게.
+//   · 줄이 스물 몇 개라 눈이 미끄러집니다 → 아주 옅은 줄무늬.
+//   · 끝에 **확인란**을 둡니다 — 내역서는 누가 내준 것인지가 적혀야 합니다.
+// ════════════════════════════════════════════════════════════════════
+const FIN_STMT_CSS = `
+  /*  글자는 11pt 보다 조금 작게 — 스물 몇 줄짜리 장부는 10pt 가 읽기 좋습니다  */
+  body { font-size: 10pt; }
+  /*  ⚠️ 한글은 글자 단위로 끊으면 단어 가운데가 잘립니다 (「입 / 장료」)  */
+  td, th { word-break: keep-all; overflow-wrap: anywhere; }
+  .fs-num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+  /*  머리 정보표 — 성명·학년·기간·통화  */
+  .fs-meta { width: 100%; border-collapse: collapse; margin: 0 0 4mm; }
+  .fs-meta th, .fs-meta td { border: 1px solid #c3cddb; padding: 4px 9px; font-size: 9.5pt; }
+  .fs-meta th { background: #f4f7fb; color: #40506b; font-weight: 700; width: 20mm;
+                text-align: center; white-space: nowrap; }
+
+  /*  요약표 — 둥근 칸 대신 네모 반듯하게  */
+  .fs-sum { width: 100%; border-collapse: collapse; margin: 0 0 4mm; }
+  .fs-sum th { background: #f4f7fb; color: #40506b; font-weight: 700; font-size: 9pt;
+               border: 1px solid #c3cddb; padding: 3px 8px; text-align: center; }
+  .fs-sum td { border: 1px solid #c3cddb; padding: 5px 9px; font-size: 11pt; font-weight: 700;
+               color: #1d3a5f; text-align: right; font-variant-numeric: tabular-nums; }
+  .fs-sum td.end { background: #eaf1fb; font-weight: 800; }
+
+  /*  장부  */
+  .fs-led { width: 100%; border-collapse: collapse; margin: 0; }
+  .fs-led th { background: #eef2f8; color: #1d3a5f; font-weight: 700; font-size: 9pt;
+               border: 1px solid #c3cddb; padding: 5px 6px; text-align: center; }
+  .fs-led td { border: 1px solid #c3cddb; padding: 4px 7px; font-size: 9.5pt; vertical-align: top; }
+  /*  ⚠️ 줄무늬는 #fafbfd 로는 인쇄에서 그냥 사라집니다. 눈에 보이되
+      서류를 어지럽히지 않을 만큼만 — 찍어 보고 정한 값입니다.  */
+  .fs-led tbody tr:nth-child(even) td { background: #f5f8fc; }
+  .fs-led td.c { text-align: center; white-space: nowrap; }
+  .fs-led td.k { text-align: center; white-space: nowrap; color: #5b6577; font-size: 9pt; }
+  .fs-led .minus { color: #b91c1c; }       /* 잔액이 마이너스면 빨갛게 */
+  .fs-led .zero  { color: #9aa5b4; }       /* 빈 칸은 점선 대시 하나로 */
+  .fs-led tr.band td { background: #f4f7fb; font-weight: 700; }
+  .fs-led tr.total td { background: #f4f7fb; font-weight: 800; border-top: 1.5px solid #8ea5c6; }
+  .fs-led tr.total td.end { background: #eaf1fb; color: #1d3a5f; }
+
+  /*  통화가 둘 이상일 때 묶음 제목  */
+  .fs-cur { font-size: 11pt; font-weight: 800; color: #1d3a5f; margin: 6mm 0 2mm;
+            padding-bottom: 1mm; border-bottom: 1px solid #c3cddb; break-after: avoid; }
+
+  /*  확인란  */
+  .fs-sign { margin-top: 7mm; break-inside: avoid; }
+  .fs-sign .line { font-size: 9.5pt; color: #40506b; margin-bottom: 3mm; }
+  .fs-sign table { width: 78mm; margin-left: auto; border-collapse: collapse; }
+  .fs-sign th { background: #f4f7fb; color: #40506b; font-weight: 700; font-size: 9pt;
+                border: 1px solid #c3cddb; padding: 4px 8px; width: 24mm; text-align: center; }
+  .fs-sign td { border: 1px solid #c3cddb; padding: 6px 9px; font-size: 10pt; height: 11mm; }
+`;
+
+async function finStatementPdf(studentId, from, to) {
   const s = schoolStudents.find(x => x.id === studentId);
   if (!s) return;
   const isAllow = finKind === 'allowance';
@@ -30768,16 +30839,32 @@ function finStatementPdf(studentId, from, to) {
   const mine = finAll.filter(e => e.member_id === studentId);
   if (!mine.length) { showUploadToast(t('이 학생은 아직 기록이 없어요','No records for this student yet')); return; }
 
+  //  ⚠️ 창을 **먼저** 엽니다. 아래에서 기관 정보를 받아오느라 기다리면,
+  //     누른 순간과 창이 열리는 순간이 떨어져서 브라우저가 팝업으로 보고
+  //     막습니다. 증명서도 같은 까닭으로 이렇게 합니다.
+  //     (여기까지 오는 길에 기다리는 곳이 없어야 합니다 — 위의 '학생 없음·
+  //      기록 없음' 으로 돌아가는 길은 창을 열기 전입니다)
+  const win = window.open('', '_blank');
+
+  //  ⚠️ 기관 정보를 안 읽으면 머리글이 **빈 파란 줄**로 나옵니다. 실제로
+  //     그렇게 나갔습니다. 생기부·결재가 하는 그대로 먼저 읽습니다.
+  if (!tcsOrgs.length) { try { await loadRecordOrgs(); } catch (_) {} }
+
   const curs = [...new Set(mine.map(e => e.currency || '원'))];
   const sortAsc = (a, b) => String(a.date || '').localeCompare(String(b.date || ''))
                          || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+  const today = ymdStr(new Date());
+  //  빈 금액 칸은 비워 두지 않고 대시 하나를 둡니다 — 비워 두면 '적는 걸
+  //  빠뜨린 칸' 처럼 보입니다.
+  const dash = '<span class="zero">–</span>';
+  const money = (v, cur) => `<span${v < 0 ? ' class="minus"' : ''}>${escHtml(allowMoney(v, cur))}</span>`;
 
   const blocks = curs.map(cur => {
     const list = mine.filter(e => (e.currency || '원') === cur).sort(sortAsc);
     const before = list.filter(e => r.from && String(e.date || '') < r.from);
     const rows   = list.filter(e => finInRange(e, r));
-    let bal = before.reduce((a, e) => a + (finIsPlus(e) ? 1 : -1) * (Number(e.amount) || 0), 0);
-    let sumIn = 0, sumOut = 0;
+    const opening = before.reduce((a, e) => a + (finIsPlus(e) ? 1 : -1) * (Number(e.amount) || 0), 0);
+    let bal = opening, sumIn = 0, sumOut = 0;
 
     const body = rows.map(e => {
       const v = Number(e.amount) || 0, plus = finIsPlus(e);
@@ -30786,68 +30873,95 @@ function finStatementPdf(studentId, from, to) {
       const kindLabel = isAllow
         ? (plus ? t('수입','Income') : t('지출','Expense'))
         : (plus ? t('입금','Deposit') : t('출금','Withdrawal'));
-      const what = isAllow ? (e.category || t('기타','Other')) : kindLabel;
+      //  ⚠️ 분류와 메모를 한 칸에 「기타 · 자연사박물관」 으로 붙여 놓으면
+      //     무엇이 분류인지 안 보입니다. 칸을 나눕니다.
+      const cat  = isAllow ? (e.category || t('기타','Other')) : kindLabel;
+      const memo = String(e.memo || '').trim();
       return `<tr>
-        <td style="text-align:center;white-space:nowrap">${escHtml(e.date || '')}</td>
-        <td style="text-align:center;white-space:nowrap">${escHtml(kindLabel)}</td>
-        <td>${escHtml(what)}${e.memo ? ` · ${escHtml(e.memo)}` : ''}</td>
-        <td style="text-align:right;white-space:nowrap">${plus ? allowMoney(v, cur) : ''}</td>
-        <td style="text-align:right;white-space:nowrap">${plus ? '' : allowMoney(v, cur)}</td>
-        <td style="text-align:right;white-space:nowrap;font-weight:700">${allowMoney(bal, cur)}</td>
+        <td class="c">${escHtml(e.date || '')}</td>
+        <td class="k">${escHtml(kindLabel)}</td>
+        <td class="k">${escHtml(cat)}</td>
+        <td>${memo ? escHtml(memo) : dash}</td>
+        <td class="fs-num">${plus ? money(v, cur) : dash}</td>
+        <td class="fs-num">${plus ? dash : money(v, cur)}</td>
+        <td class="fs-num"><b>${money(bal, cur)}</b></td>
       </tr>`;
     }).join('');
 
-    const opening = before.reduce((a, e) => a + (finIsPlus(e) ? 1 : -1) * (Number(e.amount) || 0), 0);
     const head = `<tr>
-        <th style="width:23mm">${t('날짜','Date')}</th><th style="width:18mm">${t('구분','Type')}</th>
+        <th style="width:21mm">${t('날짜','Date')}</th>
+        <th style="width:14mm">${t('구분','Type')}</th>
+        <th style="width:20mm">${t('분류','Category')}</th>
         <th>${t('내용','Details')}</th>
-        <th style="width:26mm">${isAllow ? t('수입','Income') : t('입금','Deposit')}</th>
-        <th style="width:26mm">${isAllow ? t('지출','Expense') : t('출금','Withdrawal')}</th>
-        <th style="width:28mm">${t('잔액','Balance')}</th>
+        <th style="width:24mm">${isAllow ? t('수입','Income') : t('입금','Deposit')}</th>
+        <th style="width:24mm">${isAllow ? t('지출','Expense') : t('출금','Withdrawal')}</th>
+        <th style="width:26mm">${t('잔액','Balance')}</th>
       </tr>`;
-    const openingRow = r.from ? `<tr>
-        <td colspan="5" style="text-align:right;background:#f4f7fb;font-weight:700">${t('이월 잔액 (기간 시작 전)','Balance carried forward')}</td>
-        <td style="text-align:right;font-weight:700;background:#f4f7fb">${allowMoney(opening, cur)}</td>
+    const openingRow = r.from ? `<tr class="band">
+        <td colspan="6" style="text-align:right">${t('이월 잔액 (기간 시작 전)','Balance carried forward')}</td>
+        <td class="fs-num">${money(opening, cur)}</td>
       </tr>` : '';
-    const totalRow = `<tr>
-        <td colspan="3" style="text-align:right;background:#f4f7fb;font-weight:700">${t('기간 합계','Period total')}</td>
-        <td style="text-align:right;font-weight:700;background:#f4f7fb">${allowMoney(sumIn, cur)}</td>
-        <td style="text-align:right;font-weight:700;background:#f4f7fb">${allowMoney(sumOut, cur)}</td>
-        <td style="text-align:right;font-weight:800;background:#eaf1fb;color:#1d3a5f">${allowMoney(bal, cur)}</td>
+    const totalRow = `<tr class="total">
+        <td colspan="4" style="text-align:right">${t('기간 합계','Period total')}</td>
+        <td class="fs-num">${money(sumIn, cur)}</td>
+        <td class="fs-num">${money(sumOut, cur)}</td>
+        <td class="fs-num end">${money(bal, cur)}</td>
       </tr>`;
-    const empty = `<tr><td colspan="6" style="text-align:center;color:#5b6577;padding:10px">${t('이 기간에는 기록이 없습니다.','No records in this period.')}</td></tr>`;
+    const empty = `<tr><td colspan="7" style="text-align:center;color:#5b6577;padding:9px">${t('이 기간에는 기록이 없습니다.','No records in this period.')}</td></tr>`;
 
-    // 표만 있으면 '그래서 얼마 남았나'를 눈으로 더해야 한다. 위에 먼저 박아 둔다.
-    const today = ymdStr(new Date());
+    //  표만 있으면 '그래서 얼마 남았나' 를 눈으로 더해야 합니다. 위에 먼저 박아 둡니다.
     const leftNow = list.filter(e => String(e.date || '') <= today)
                         .reduce((a, e) => a + (finIsPlus(e) ? 1 : -1) * (Number(e.amount) || 0), 0);
-    const card = (label, val, strong) => `<div style="flex:1;border:1px solid #d7dfea;border-radius:2mm;padding:2.2mm 3mm;${strong ? 'background:#eaf1fb;border-color:#b9cdea' : ''}">
-        <div style="font-size:8.5pt;color:#5b6577;margin-bottom:.8mm">${label}</div>
-        <div style="font-size:11.5pt;font-weight:${strong ? 800 : 700};color:#1d3a5f">${val}</div></div>`;
-    const summary = `<div style="display:flex;gap:2.5mm;margin:0 0 3mm">
-        ${card(t('이월 잔액','Carried forward'), allowMoney(opening, cur))}
-        ${card(isAllow ? t('기간 수입','Income') : t('기간 입금','Deposits'), allowMoney(sumIn, cur))}
-        ${card(isAllow ? t('기간 지출','Expense') : t('기간 출금','Withdrawals'), allowMoney(sumOut, cur))}
-        ${card(t('기간 말 남은 금액','Balance at period end'), allowMoney(bal, cur), true)}
-      </div>${(r.to && r.to < today && leftNow !== bal) ? `<div style="font-size:9pt;color:#5b6577;margin:-1.5mm 0 3mm">
-        ${t(`오늘(${today}) 기준 남은 금액: `, `Balance today (${today}): `)}<b style="color:#1d3a5f">${allowMoney(leftNow, cur)}</b></div>` : ''}`;
+    const summary = `<table class="fs-sum"><thead><tr>
+        <th>${t('이월 잔액','Carried forward')}</th>
+        <th>${isAllow ? t('기간 수입','Income') : t('기간 입금','Deposits')}</th>
+        <th>${isAllow ? t('기간 지출','Expense') : t('기간 출금','Withdrawals')}</th>
+        <th>${t('기간 말 남은 금액','Balance at period end')}</th>
+      </tr></thead><tbody><tr>
+        <td>${money(opening, cur)}</td>
+        <td>${money(sumIn, cur)}</td>
+        <td>${money(sumOut, cur)}</td>
+        <td class="end">${money(bal, cur)}</td>
+      </tr></tbody></table>
+      ${(r.to && r.to < today && leftNow !== bal) ? `<div style="font-size:9pt;color:#5b6577;margin:-2mm 0 3mm">
+        ${t(`오늘(${today}) 기준 남은 금액: `, `Balance today (${today}): `)}<b style="color:#1d3a5f">${escHtml(allowMoney(leftNow, cur))}</b></div>` : ''}`;
 
-    return `${curs.length > 1 ? `<div style="font-weight:700;color:#1d3a5f;margin:5mm 0 2mm">${curName(cur)}</div>` : ''}
-      ${summary}<table><thead>${head}</thead><tbody>${openingRow}${rows.length ? body : empty}${totalRow}</tbody></table>`;
+    return `${curs.length > 1 ? `<div class="fs-cur">${escHtml(curName(cur))}</div>` : ''}
+      ${summary}<table class="fs-led"><thead>${head}</thead><tbody>${openingRow}${rows.length ? body : empty}${totalRow}</tbody></table>`;
   }).join('');
 
-  // 비교용 끝날짜는 '-31' 로 넉넉히 잡지만, 사람에게 보여줄 땐 그 달의 실제 마지막 날로.
-  // (9월 31일 같은 날짜가 찍히면 문서를 믿기 어려워진다)
+  //  비교용 끝날짜는 '-31' 로 넉넉히 잡지만, 사람에게 보여줄 땐 그 달의 실제 마지막 날로.
+  //  (9월 31일 같은 날짜가 찍히면 문서를 믿기 어려워집니다)
   const periodText = (r.from || r.to)
     ? `${r.from || t('처음','start')} ~ ${r.to || t('오늘','today')}`
     : t('전체 기간','All time');
+  const orgName = printOrgInfo().name || '';
+  const kindName = isAllow ? t('용돈','Allowance') : t('예치금','Deposit');
+
+  //  머리 정보표 — 제목 밑 작은 글씨로 흘리지 않고 표로 둡니다
+  const metaRow = (a, b, c, d) => `<tr><th>${a}</th><td>${b}</td><th>${c}</th><td>${d}</td></tr>`;
+  const meta = `<table class="fs-meta">
+      ${metaRow(t('성 명','Name'), escHtml(s.name || ''), t('학 년','Grade'), escHtml(s.grade || '-'))}
+      ${metaRow(t('기 간','Period'), escHtml(periodText), t('통 화','Currency'),
+                escHtml(curs.map(c => curName(c)).join(' · ')))}
+      ${orgName ? metaRow(t('발급 기관','Issued by'), escHtml(orgName), t('발급일','Issued'), escHtml(printToday())) : ''}
+    </table>`;
+
+  //  확인란 — 내역서는 누가 내준 것인지가 적혀야 합니다
+  const sign = `<div class="fs-sign">
+      <div class="line">${t('위 내역이 장부와 일치함을 확인합니다.','I certify that the above matches our records.')}</div>
+      <table>
+        <tr><th>${t('담당자','Prepared by')}</th><td>${escHtml((ME && ME.name) || '')}<span class="pseal">${t('인','Seal')}</span></td></tr>
+      </table>
+    </div>`;
+
   openPrintDoc({
     title: `${s.name} — ${isAllow ? t('용돈 사용내역서','Allowance statement') : t('예치금 거래내역서','Deposit statement')}`,
     docTitle: isAllow ? t('용돈 사용내역서','Allowance Statement') : t('예치금 거래내역서','Deposit Statement'),
-    subtitle: `${escHtml(s.name)}${s.grade ? ' · ' + escHtml(s.grade) : ''} &nbsp;|&nbsp; ${escHtml(periodText)}`,
-    body: blocks,
-    footerNote: `${s.name} · ${isAllow ? t('용돈','Allowance') : t('예치금','Deposit')} · ${periodText}`,
-  });
+    body: meta + blocks + sign,
+    extraCss: FIN_STMT_CSS,
+    footerNote: `${s.name} · ${kindName} · ${periodText}`,
+  }, win);
 }
 
 let finExpandId = null;      // 인라인 편집기가 펼쳐진 학생 id
