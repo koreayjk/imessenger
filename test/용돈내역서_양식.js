@@ -67,6 +67,8 @@ const ROWS = [
 //  내역서를 한 장 뽑아 그 HTML 을 돌려준다 (창은 안 띄운다)
 const MAKE = `async (arg) => {
   const { rows, kind, from, to, orgs } = arg;
+  orgSeals = arg.seals || [];
+  loadOrgSeals = async () => { orgSeals = arg.lateSeals || orgSeals; };
   ME.name = '김선생';
   schoolStudents = [{ id:'stu1', name:'Grace_이보금', grade:'G10 (고1)', community_id:'c1' }];
   finKind = kind; finAll = rows;
@@ -180,6 +182,44 @@ console.log('\n④ 분류와 내용이 두 칸');
   ok(r.sign, '확인란이 있다');
   ok(/장부와 일치함을 확인/.test(r.signText), '확인 문구가 적힌다');
   ok(/김선생/.test(r.signText), '담당자 이름이 들어간다', r.signText.replace(/\s+/g,' ').slice(0,40));
+  ok(/아임홈스쿨러 미니스트리/.test(r.signText), '발급 기관도 적힌다');
+}
+
+// ── ⑦-2 기관 직인 ────────────────────────────────────────
+console.log('\n⑦-2 기관 직인 (관리 ▸ 공동체 설정 ▸ 직인)');
+{
+  const SEAL = 'data:image/svg+xml;base64,PHN2Zy8+';
+  const check = (res) => pg.evaluate((h) => {
+    const d = document.createElement('div'); d.innerHTML = h;
+    const img = d.querySelector('.fs-sign .fs-seal');
+    const txt = d.querySelector('.fs-sign');
+    return { img: img ? img.getAttribute('src') : '',
+             circle: !!d.querySelector('.fs-sign .pseal'),
+             //  td 에 직접 flex 를 주면 테두리가 어긋난다 — 안쪽을 감쌌는지
+             wrapped: !!d.querySelector('.fs-sign td.org .row'),
+             nm: !!d.querySelector('.fs-sign td.org .nm'),
+             text: txt ? txt.textContent.replace(/\s+/g,' ') : '' };
+  }, res.html);
+
+  //  도장을 올려 둔 공동체
+  const withSeal = await run({ rows: ROWS, kind:'allowance', from:'2026-11-11', to:'2026-12-05',
+                               orgs: ORG, seals: [{ id:'s1', name:'대표자 직인', image_url: SEAL }] });
+  const a = await check(withSeal);
+  ok(a.img === SEAL, '올려 둔 도장 그림이 찍힌다', a.img.slice(0, 40));
+  ok(!a.circle, '도장이 있으면 빨간 「인」 동그라미는 안 쓴다');
+  ok(a.wrapped && a.nm, '도장 줄을 안쪽 칸으로 감쌌다 ← td 에 flex 를 주면 테두리가 어긋난다');
+
+  //  아직 안 올린 공동체 — 칸이 비면 서류가 덜 된 것처럼 보인다
+  const b2 = await check(main);
+  ok(!b2.img, '도장이 없으면 그림이 없다');
+  ok(b2.circle, '대신 빨간 「인」 동그라미가 온다 ← 칸을 비워 두지 않는다');
+
+  //  ⚠️ 진짜 상황 — 재정 화면은 직인도 안 읽은 채로 들어옵니다
+  const late = await run({ rows: ROWS, kind:'allowance', from:'2026-11-11', to:'2026-12-05',
+                           orgs: ORG, seals: [],
+                           lateSeals: [{ id:'s1', name:'대표자 직인', image_url: SEAL }] });
+  const c = await check(late);
+  ok(c.img === SEAL, '직인이 아직 없으면 **불러와서** 찍는다 (기관 이름과 같은 길)', c.img.slice(0, 40));
 }
 
 // ── ⑧ 팝업 차단 ──────────────────────────────────────────

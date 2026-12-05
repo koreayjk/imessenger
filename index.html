@@ -30825,10 +30825,19 @@ const FIN_STMT_CSS = `
   /*  확인란  */
   .fs-sign { margin-top: 7mm; break-inside: avoid; }
   .fs-sign .line { font-size: 9.5pt; color: #40506b; margin-bottom: 3mm; }
-  .fs-sign table { width: 78mm; margin-left: auto; border-collapse: collapse; }
+  /*  ⚠️ 78mm 로 뒀더니 기관 이름이 두 줄로 깨지고 도장이 테두리를 넘었습니다.
+      찍어 보고 넓혔습니다. 도장은 칸 **안쪽 오른쪽 끝**에 둡니다 —
+      증명서처럼 이름에 겹치게 했더니 칸을 밀고 나갔습니다.  */
+  .fs-sign table { width: 104mm; margin-left: auto; border-collapse: collapse; }
   .fs-sign th { background: #f4f7fb; color: #40506b; font-weight: 700; font-size: 9pt;
                 border: 1px solid #c3cddb; padding: 4px 8px; width: 24mm; text-align: center; }
-  .fs-sign td { border: 1px solid #c3cddb; padding: 6px 9px; font-size: 10pt; height: 11mm; }
+  .fs-sign td { border: 1px solid #c3cddb; padding: 5px 9px; font-size: 10pt; height: 10mm;
+                vertical-align: middle; }
+  /*  ⚠️ td 에 직접 display:flex 를 주면 칸 테두리가 어긋납니다. 안쪽을
+      감싸서 td 는 보통 표 칸으로 둡니다.  */
+  .fs-sign td.org .row { display: flex; align-items: center; gap: 3mm; }
+  .fs-sign td.org .nm { flex: 1; word-break: keep-all; }
+  .fs-seal { flex: none; width: 12.5mm; height: 12.5mm; object-fit: contain; }
 `;
 
 async function finStatementPdf(studentId, from, to) {
@@ -30849,6 +30858,10 @@ async function finStatementPdf(studentId, from, to) {
   //  ⚠️ 기관 정보를 안 읽으면 머리글이 **빈 파란 줄**로 나옵니다. 실제로
   //     그렇게 나갔습니다. 생기부·결재가 하는 그대로 먼저 읽습니다.
   if (!tcsOrgs.length) { try { await loadRecordOrgs(); } catch (_) {} }
+  //  🔴 기관 직인 — 등록해 두셨으면 확인란에 찍습니다 (관리 ▸ 공동체 설정 ▸ 직인).
+  //     증명서와 같은 도장을 씁니다. 안 올려 두셨으면 빨간 「인」 동그라미로
+  //     나갑니다 — 없다고 칸이 비면 서류가 덜 된 것처럼 보입니다.
+  if (!orgSeals.length) { try { await loadOrgSeals(); } catch (_) {} }
 
   const curs = [...new Set(mine.map(e => e.currency || '원'))];
   const sortAsc = (a, b) => String(a.date || '').localeCompare(String(b.date || ''))
@@ -30947,11 +30960,18 @@ async function finStatementPdf(studentId, from, to) {
       ${orgName ? metaRow(t('발급 기관','Issued by'), escHtml(orgName), t('발급일','Issued'), escHtml(printToday())) : ''}
     </table>`;
 
-  //  확인란 — 내역서는 누가 내준 것인지가 적혀야 합니다
+  //  확인란 — 내역서는 **누가 내준 것인지**가 적혀야 합니다.
+  //  도장은 기관 것입니다. 담당자는 이름만 적고, 직인은 기관 줄에 찍습니다.
+  const seal = orgSeals[0] || null;
+  const sealMark = seal && seal.image_url
+    ? `<img class="fs-seal" src="${imAttr(seal.image_url)}" alt="" onerror="this.remove()"/>`
+    : `<span class="pseal">${t('인','Seal')}</span>`;
   const sign = `<div class="fs-sign">
       <div class="line">${t('위 내역이 장부와 일치함을 확인합니다.','I certify that the above matches our records.')}</div>
       <table>
-        <tr><th>${t('담당자','Prepared by')}</th><td>${escHtml((ME && ME.name) || '')}<span class="pseal">${t('인','Seal')}</span></td></tr>
+        <tr><th>${t('담당자','Prepared by')}</th><td>${escHtml((ME && ME.name) || '')}</td></tr>
+        ${orgName ? `<tr><th>${t('발급 기관','Issued by')}</th>
+          <td class="org"><div class="row"><span class="nm">${escHtml(orgName)}</span>${sealMark}</div></td></tr>` : ''}
       </table>
     </div>`;
 
