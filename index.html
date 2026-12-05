@@ -4572,6 +4572,30 @@ async function enterCommunity(communityId) {
 }
 
 // ── 앱 진입 ──
+// ── 역할에 따라 왼쪽 단추를 여닫는다 ─────────────────────────────
+//
+//  ⚠️ 전에는 enterApp() 안에 들어 있었습니다. 그건 **로그인 때 한 번만**
+//     돕니다. 그래서 역할이 바뀌거나 공동체를 옮겼을 때 단추가 옛날
+//     그대로 남을 수 있었고, 시험도 이 길을 재지 못했습니다.
+//     따로 떼어서 화면을 바꿀 때마다(setMode) 한 번 더 맞춥니다.
+//  ⚠️ 이건 **보이고 안 보이고**일 뿐입니다. 진짜 자물쇠는 서버입니다 —
+//     자료실은 엣지 함수 drive-list 가 학부모를 403 으로 막습니다.
+//     화면에서만 숨기면 주소나 새로고침 복원으로 들어올 수 있습니다.
+function applySidebarRoles() {
+  const show = (id, on) => { const el = document.getElementById(id);
+                             if (el) el.style.display = on ? 'flex' : 'none'; };
+  // TCS 버튼: 교사는 학사(👤학생)로 통합되어 숨김 / 학생·멤버는 개인정보·Triple School 입구로 유지
+  show('sb-tcs',      !(isTeacher() || isParent()));
+  show('sb-child',    isParent());                 // 👨‍👩‍👧 내 아이 — 학부모만
+  show('sb-school',   canAccessSchool());          // 학사관리 — 교사·간사·관리자
+  show('sb-ops',      canAccessSchool());          // 운영관리
+  show('sb-store',    canAccessSchool());          // 매점 현황
+  show('sb-approval', canAccessSchool());          // 전자결재
+  show('sb-drive',    !isParent());                // 📁 자료실 — 학부모에게는 안 보입니다
+  show('sb-improve',  canUseImprove());            // 개선창 — 간사 이상만
+  show('sb-reading',  false);                      // 단독 Triple School 은 숨김 (TCS 하위 탭으로)
+}
+
 function enterApp() {
   // community_id 없으면 IMUSA로 자동 설정
   if (!ME.community_id) {
@@ -4596,28 +4620,7 @@ function enterApp() {
     document.getElementById('sb-admin').style.display = 'flex';
     if (mnAdmin) mnAdmin.style.display = 'flex';
   }
-  // TCS 버튼: 교사는 학사(👤학생)로 통합되어 숨김 / 학생·멤버는 개인정보·Triple School 입구로 유지
-  document.getElementById('sb-tcs').style.display = (isTeacher() || isParent()) ? 'none' : 'flex';
-  // 학사관리 버튼: 교사·간사·관리자만
-  const sbChild = document.getElementById('sb-child');
-  if (sbChild) sbChild.style.display = isParent() ? 'flex' : 'none';
-  const sbSchool = document.getElementById('sb-school');
-  if (sbSchool) sbSchool.style.display = canAccessSchool() ? 'flex' : 'none';
-  // 운영관리 버튼: 행정담당·관리자는 전부, 교사·간사는 '사역자 교육' 탭만 보러 들어온다
-  const sbOps = document.getElementById('sb-ops');
-  if (sbOps) sbOps.style.display = canAccessSchool() ? 'flex' : 'none';
-  // 매점 현황 버튼: 교사·간사·관리자만
-  const sbStore = document.getElementById('sb-store');
-  if (sbStore) sbStore.style.display = canAccessSchool() ? 'flex' : 'none';
-  // 전자결재 버튼: 교사·간사·관리자만
-  const sbAppr = document.getElementById('sb-approval');
-  if (sbAppr) sbAppr.style.display = canAccessSchool() ? 'flex' : 'none';
-  // 개선창 버튼: 간사 이상만 (학생·학부모에게는 안 보입니다)
-  const sbImp = document.getElementById('sb-improve');
-  if (sbImp) sbImp.style.display = canUseImprove() ? 'flex' : 'none';
-  // 단독 Triple School 버튼은 숨김 — TCS 하위 탭으로 접근
-  const sbReading = document.getElementById('sb-reading');
-  if (sbReading) sbReading.style.display = 'none';
+  applySidebarRoles();
   if (canViewAllCommunities()) {
     document.getElementById('sb-switch-community').style.display = 'flex';
     const myAvEl = document.getElementById('my-av');
@@ -5175,7 +5178,13 @@ function setMode(m, opts) {
   // (사이드바에는 안 보이지만 새로고침 복원으로 들어올 수 있다)
   if (isParent() && ['tcs','mock','gishome','allowance','deposit','mytt','leave',
                      'bookreport','review','reading','memory','store'].includes(m)) m = 'child';
+  //  📁 자료실은 학부모에게 열지 않습니다. '내 아이' 가 아니라 홈으로 보냅니다
+  //  — 아이 기록이 아니라 공동체 자료라서요. (사이드바에는 안 보이지만
+  //  새로고침 복원(last_mode)으로 들어올 수 있어 여기서도 막습니다)
+  if (m === 'drive' && isParent()) m = 'home';
   if (m !== 'chat' && currentChannel) sweepEmptyDm(currentChannel);
+  //  역할이 바뀌었거나 공동체를 옮겼을 수 있다 — 단추를 다시 맞춘다
+  try { applySidebarRoles(); } catch (_) {}
   mode = m;
   sessionStorage.setItem('last_mode', m);   // 새로고침 시 현재 페이지 복원용 (early return 전에 저장)
   // 화면 전환 시 대화방 전체화면 해제(하단 탭바 복귀) — 대화 열면 openChannel이 다시 설정
@@ -10608,14 +10617,16 @@ const HOME_LINKS = [
   { m:'calendar',  i:'📅', ko:'일정',     en:'Calendar' },
   { m:'prayer',    i:'🙏', ko:'기도제목', en:'Prayer' },
   { m:'note',      i:'📝', ko:'노트',     en:'Notes' },
-  { m:'drive',     i:'📁', ko:'자료실',   en:'Files' },
+  { m:'drive',     i:'📁', ko:'자료실',   en:'Files',    can:() => !isParent() },
   { m:'improve',   i:'💡', ko:'개선창',   en:'Ideas',    can:() => canUseImprove() },
-  { m:'allowance', i:'🐷', ko:'용돈기입장', en:'Allowance' },
+  //  ⚠️ 학부모에게는 안 보입니다. 눌러도 '내 아이' 로 튕기던 바로가기였습니다 —
+  //     있는데 안 되는 단추는 없는 단추보다 나쁩니다. (용돈은 내 아이 화면에서 봅니다)
+  { m:'allowance', i:'🐷', ko:'용돈기입장', en:'Allowance', can:() => !isParent() },
   { m:'school',    i:'🎓', ko:'학사관리', en:'School',   can:() => canAccessSchool() },
   { m:'tcs',       i:'📄', ko:'생기부',   en:'Records',  can:() => isTeacher() },
   { m:'store',     i:'🏪', ko:'매점',     en:'Store',    can:() => canAccessSchool() },
   { m:'approval',  i:'✅', ko:'전자결재', en:'Approval', can:() => canAccessSchool() },
-  { m:'reading',   i:'📚', ko:'Triple School', en:'Triple School' },
+  { m:'reading',   i:'📚', ko:'Triple School', en:'Triple School', can:() => !isParent() },
   { m:'memory',    i:'📜', ko:'성구암송',   en:'Memory',  can:() => !isParent() },
 ];
 
@@ -10716,6 +10727,10 @@ const HOME_WIDGETS = {
     icon:'🖼️', ko:'사진', en:'Photos',
     dko:'자료실과 같은 구글 드라이브의 사진 폴더를 슬라이드로 보여줘요 (일정의 캘린더 연결과는 별개)',
     den:'Slideshow from a Google Drive folder — the same Drive as Files, not the Calendar link', w:2,
+    //  📁 학부모에게는 주지 않습니다 — 자료실과 **같은 드라이브**를 보는
+    //  위젯이고, 폴더를 **직접 고르게** 돼 있어서 자료실을 그대로 들여다보는
+    //  길이 됩니다. 자료실을 막으면서 이 길을 열어 두면 막은 것이 아닙니다.
+    can: () => !isParent(),
     cfg: [
       { key:'folder', type:'driveFolder', ko:'사진 폴더 (자료실 폴더 안)', en:'Photo folder (inside the Files folder)' },
       { key:'sec',    type:'number',      ko:'몇 초마다 넘길까요',        en:'Seconds per photo', ph:'6' },
@@ -20377,7 +20392,8 @@ const ROLE_COLS = [
 // 부총관리자의 ✓ 는 '자기 소속 공동체에서' 라는 뜻이다. 표 아래에 적어 둔다.
 const ROLE_CAPS = [
   { name:'채팅 · 일정 · 홈 · 기도제목', roles:['student','parent','staff','teacher','admin_officer','community_admin','vice_admin','super_admin'] },
-  { name:'노트 · 자료실', roles:['student','parent','staff','teacher','admin_officer','community_admin','vice_admin','super_admin'] },
+  { name:'노트', roles:['student','parent','staff','teacher','admin_officer','community_admin','vice_admin','super_admin'] },
+  { name:'자료실', roles:['student','staff','teacher','admin_officer','community_admin','vice_admin','super_admin'] },
   { name:'개선창', roles:['staff','teacher','admin_officer','community_admin','vice_admin','super_admin'] },
   { name:'👨‍👩‍👧 내 아이 — 주간 피드백 · 예치금 · 용돈 · 매점 · 학비 · 서류 신청', roles:['parent'] },
   { name:'내 생기부 · 트리플스쿨 독서(본인 기록)', roles:['student','staff'] },

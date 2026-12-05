@@ -176,6 +176,21 @@ async function resolveRoot(req: Request, wantedCommunityId: string, scope: strin
     .select("community_id, community_role").eq("id", user.id).single();
   if (!me) { const e: any = new Error("공동체 정보를 찾을 수 없습니다"); e.status = 403; throw e; }
 
+  // ── 학부모는 자료실을 열지 않습니다 (선교사님 지시, 2026-12-05) ──
+  //
+  //  ⚠️ 앱에서 단추를 숨기는 것만으로는 **안 막힙니다.** 이 함수는 로그인만
+  //     보고 역할을 보지 않았습니다. 그래서 학부모 계정의 토큰으로 그냥
+  //     부르면 공동체 자료실 목록이 그대로 나왔습니다. 자물쇠는 여기입니다.
+  //  자료실은 공동체 운영 자료를 담는 곳이라 학부모가 볼 자리가 아닙니다.
+  //  학부모에게 보여드릴 것은 '내 아이' 화면에 따로 있습니다.
+  //  ⚠️ 🌐 전체 공용 폴더(scope=shared)도 같이 막습니다. 한쪽만 막으면
+  //     그쪽으로 그대로 들어옵니다.
+  if (me.community_role === "parent") {
+    const e: any = new Error("자료실은 학부모에게 열려 있지 않습니다.");
+    e.status = 403;
+    throw e;
+  }
+
   // 클라이언트가 보낸 공동체 ID 는 공동체를 넘나들 수 있는 사람만 인정
   // (총관리자 · 부총관리자. 부총관리자는 읽기만 하지만 '보는 곳'이 따라와야 한다)
   const communityId = ((me.community_role === "super_admin" || me.community_role === "vice_admin") && wantedCommunityId) ? wantedCommunityId : me.community_id;
@@ -266,7 +281,10 @@ Deno.serve(async (req) => {
   } catch (e: any) {
     const status = e?.status;
     let msg = String(e?.message || e);
-    if (status === 401 || status === 503 || (status === 403 && /로그인|공동체 정보/.test(msg))) {
+    //  ⚠️ 우리가 던진 403 은 그대로 돌려줘야 합니다. 아래로 흘려보내면
+    //     「구글이 요청을 거부했습니다」 로 덮어써져서, 왜 막혔는지 알 수
+    //     없는 메시지가 학부모에게 보입니다.
+    if (status === 401 || status === 503 || (status === 403 && /로그인|공동체 정보|열려 있지 않습니다/.test(msg))) {
       return json({ error: msg }, status);
     }
     if (status === 403 && msg === "PATH") {
