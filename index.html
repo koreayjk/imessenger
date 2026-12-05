@@ -14731,17 +14731,21 @@ function getTcsSectionFields(sectionId) {
 const TCS_ACHIEVE = ['A','B','C','D','E'];        // 성취도
 const TCS_RANK = ['1','2','3','4','5','6','7','8','9'];  // 석차등급
 
+//  ⚠️ label 은 t('학기','Term') 이라 **앱 화면 언어**를 따릅니다. 그런데
+//     기록부 출력은 화면 언어와 따로 고릅니다(한글/English). 그래서 ko 를
+//     따로 둡니다 — 영어로 앱을 쓰는 공동체가 한글로 뽑을 때 칸 이름만
+//     영어로 남지 않게요.
 const TCS_ACAD_FIELDS = {
-  sem:     { label:t('학기','Term'),      en:'Term',   w:'62px',  type:'select', options:['1','2'] },
-  area:    { label:t('교과','Subject area'), en:'Area', w:'110px', type:'text' },
-  name:    { label:t('과목','Course'),    en:'Course', w:'',      type:'text', flex:true },
-  credit:  { label:t('학점','Credits'),   en:'Credits', w:'62px', type:'num' },
-  score:   { label:t('원점수','Score'),   en:'Score',  w:'74px',  type:'num' },
-  mean:    { label:t('과목평균','Avg'),   en:'Avg',    w:'74px',  type:'num' },
-  achieve: { label:t('성취도','Level'),   en:'Level',  w:'74px',  type:'select', options:TCS_ACHIEVE },
-  dist:    { label:t('분포비율','Dist.'), en:'Dist.',  w:'120px', type:'text' },
-  rank:    { label:t('석차등급','Rank'),  en:'Rank',   w:'74px',  type:'select', options:TCS_RANK },
-  takers:  { label:t('수강자수','Takers'),en:'Takers', w:'74px',  type:'num' },
+  sem:     { label:t('학기','Term'),      ko:'학기',   en:'Term',   w:'62px',  type:'select', options:['1','2'] },
+  area:    { label:t('교과','Subject area'), ko:'교과', en:'Area', w:'110px', type:'text' },
+  name:    { label:t('과목','Course'),    ko:'과목',   en:'Course', w:'',      type:'text', flex:true },
+  credit:  { label:t('학점','Credits'),   ko:'학점',   en:'Credits', w:'62px', type:'num' },
+  score:   { label:t('원점수','Score'),   ko:'원점수', en:'Score',  w:'74px',  type:'num' },
+  mean:    { label:t('과목평균','Avg'),   ko:'과목평균', en:'Avg',  w:'74px',  type:'num' },
+  achieve: { label:t('성취도','Level'),   ko:'성취도', en:'Level',  w:'74px',  type:'select', options:TCS_ACHIEVE },
+  dist:    { label:t('분포비율','Dist.'), ko:'분포비율', en:'Dist.', w:'120px', type:'text' },
+  rank:    { label:t('석차등급','Rank'),  ko:'석차등급', en:'Rank', w:'74px',  type:'select', options:TCS_RANK },
+  takers:  { label:t('수강자수','Takers'),ko:'수강자수', en:'Takers', w:'74px', type:'num' },
 };
 //  📅 월말평가 — 개선창 · 양회광 · 홍예원 (IM HQ, 11/20, 같은 요청 둘)
 //    「리뉴젠아카데미는 분기별 월말평가도있는데 그것도 기록 할 수 있게끔」
@@ -17202,6 +17206,34 @@ const TCS_PRINT_GRADES = [
   ['g4','G4 (4학년)'],['g5','G5 (5학년)'],['g6','G6 (6학년)'],['g7','G7 (중1)'],
   ['g8','G8 (중2)'],['g9','G9 (중3)'],['g10','G10 (고1)'],['g11','G11 (고2)'],['g12','G12 (고3)'],
 ];
+//  기록부를 영어로 뽑을 때 쓰는 학년 이름 (위와 열쇠가 같아야 합니다)
+const TCS_PRINT_GRADES_EN = {
+  k:'K (Kindergarten)', g1:'G1 (Grade 1)', g2:'G2 (Grade 2)', g3:'G3 (Grade 3)',
+  g4:'G4 (Grade 4)', g5:'G5 (Grade 5)', g6:'G6 (Grade 6)', g7:'G7 (Grade 7)',
+  g8:'G8 (Grade 8)', g9:'G9 (Grade 9)', g10:'G10 (Grade 10)', g11:'G11 (Grade 11)',
+  g12:'G12 (Grade 12)',
+};
+//  출결 칸 이름 — 한국 생활기록부 용어입니다. 영어는 읽기 위한 번역입니다.
+const TCS_ATT_KINDS_EN   = { '결석':'Absence', '지각':'Tardy', '조퇴':'Early leave', '결과':'Class missed' };
+const TCS_ATT_REASONS_EN = { '질병':'Illness', '미인정':'Unexcused', '기타':'Other' };
+
+//  💬 기록부 출력 언어 — 개선창 · 나라 (IMOHP, 2026-11-15)
+//       「영어로도 출력할 수 있으면 좋겠습니다.」
+//  앱 화면 언어와 **따로** 둡니다. 한국 기관에 낼 서류는 한글로, 현지
+//  학교에 낼 것은 영어로 — 같은 아이 것을 둘 다 뽑는 일이 있습니다.
+//  처음 값은 앱 화면 언어를 따라가고, 미리보기에서 바꿀 수 있습니다.
+let tcsDocLang = (typeof APP_LANG !== 'undefined' && APP_LANG === 'en') ? 'en' : 'ko';
+function setTcsDocLang(v) {
+  tcsDocLang = v === 'en' ? 'en' : 'ko';
+  const box = document.getElementById('tcs-preview-content');
+  if (box) box.innerHTML = buildTcsPreviewHtml(tcsDocLang);
+  const bar = document.getElementById('tcs-doc-lang');
+  if (bar) bar.innerHTML = tcsDocLangBtns();
+}
+function tcsDocLangBtns() {
+  const b = (v, label) => `<button onclick="setTcsDocLang('${v}')" style="height:28px;padding:0 11px;border:none;border-radius:7px;cursor:pointer;font:700 12px sans-serif;background:${tcsDocLang===v?'#1d3a5f':'transparent'};color:${tcsDocLang===v?'#fff':'#6b7280'}">${label}</button>`;
+  return b('ko','한글') + b('en','English');
+}
 // 학생 프로필 학년('G10 (고1)') → 출력 키('g10')
 function tcsGradeKeyOfStudent() {
   const g = ((tcsCurrentStudent && tcsCurrentStudent.grade) || '').trim();
@@ -17219,7 +17251,7 @@ function tcsPrintGradeLabel() {
 function setTcsPrintGrade(v) {
   tcsPrintGrade = v || 'ALL';
   const box = document.getElementById('tcs-preview-content');
-  if (box) box.innerHTML = buildTcsPreviewHtml('ko');
+  if (box) box.innerHTML = buildTcsPreviewHtml(tcsDocLang);
   const ttl = document.getElementById('tcs-preview-title');
   if (ttl) ttl.textContent = `📄 TCS 기록부 미리보기 — ${tcsCurrentStudent.name}${tcsGradeFilter() ? ' · ' + tcsPrintGradeLabel() : ''}`;
 }
@@ -17233,7 +17265,7 @@ function toggleTcsSection(key, checked) {
   if (!tcsInclude) tcsInclude = {};
   tcsInclude[key] = checked;
   const box = document.getElementById('tcs-preview-content');
-  if (box) box.innerHTML = buildTcsPreviewHtml('ko');
+  if (box) box.innerHTML = buildTcsPreviewHtml(tcsDocLang);
 }
 
 async function showTcsPreview() {
@@ -17246,7 +17278,7 @@ async function showTcsPreview() {
       ${TCS_PRINT_GRADES.map(([k,label]) => `<option value="${k}" ${tcsGradeFilter() === k ? 'selected' : ''}>${label}만</option>`).join('')}
     </select>`;
   const orgSelect = tcsOrgs.length ? `
-    <select onchange="tcsSelectedOrgId=this.value;document.getElementById('tcs-preview-content').innerHTML=buildTcsPreviewHtml('ko')" style="height:34px;padding:0 10px;border-radius:8px;border:1.5px solid #e5e7eb;font:500 13px sans-serif;background:white;cursor:pointer">
+    <select onchange="tcsSelectedOrgId=this.value;document.getElementById('tcs-preview-content').innerHTML=buildTcsPreviewHtml(tcsDocLang)" style="height:34px;padding:0 10px;border-radius:8px;border:1.5px solid #e5e7eb;font:500 13px sans-serif;background:white;cursor:pointer">
       ${tcsOrgs.map(o => `<option value="${o.id}" ${o.id === tcsSelectedOrgId ? 'selected' : ''}>${o.name}</option>`).join('')}
     </select>` : '';
   const overlay = document.createElement('div');
@@ -17257,6 +17289,8 @@ async function showTcsPreview() {
       <div class="tcspv-head" style="display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid #e5e7eb;flex-shrink:0;gap:10px;flex-wrap:wrap">
         <div id="tcs-preview-title" class="tcspv-title" style="font-size:16px;font-weight:700;color:#1d3a5f;min-width:0;overflow:hidden;text-overflow:ellipsis">📄 TCS 기록부 미리보기 — ${tcsCurrentStudent.name}${tcsGradeFilter() ? ' · ' + tcsPrintGradeLabel() : ''}</div>
         <div class="tcspv-acts" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div id="tcs-doc-lang" title="${escAttr(t('기록부를 어느 말로 뽑을지 (적어 넣은 내용은 그대로입니다)','Language of the printed record (entered content stays as written)'))}"
+               style="display:inline-flex;background:#f1f5f9;border:1px solid #e5e7eb;border-radius:9px;padding:2px">${tcsDocLangBtns()}</div>
           ${gradeSelect}
           ${orgSelect}
           <button onclick="printTcsPdf()" style="height:34px;padding:0 16px;border-radius:8px;border:none;background:#1d3a5f;color:white;font:600 13px sans-serif;cursor:pointer;flex-shrink:0">📄 PDF 저장</button>
@@ -17268,7 +17302,7 @@ async function showTcsPreview() {
         ${TCS_INCLUDE_SECTIONS.map(([k,label]) => `<label style="font-size:12px;color:#374151;display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ${tcsInc(k)?'checked':''} onchange="toggleTcsSection('${k}',this.checked)"/> ${label}</label>`).join('')}
       </div>
       <div style="overflow:auto;flex:1;padding:32px 40px" id="tcs-preview-content">
-        ${buildTcsPreviewHtml('ko')}
+        ${buildTcsPreviewHtml(tcsDocLang)}
       </div>
     </div>`;
   overlay.addEventListener('click', e => { if(e.target===overlay) overlay.remove(); });
@@ -17379,7 +17413,18 @@ const TCS_DOC_CSS = `
 
 const TCS_ROMAN = ['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ','ⅩⅢ','ⅩⅣ'];
 
+//  💬 기록부 출력 — 한글 / English (개선창 · 나라 · IMOHP · 2026-11-15)
+//
+//  ⚠️ 영어로 바뀌는 것은 **칸 이름**입니다. 선생님과 아이들이 한글로 적어
+//     넣은 내용은 한글 그대로 나옵니다. 제가 그 내용까지 번역하면 기록을
+//     고쳐 쓰는 셈입니다 — 생활기록부에 그렇게 하면 안 됩니다.
+//     내용을 영어로 적는 공동체(IMOHP 등)는 문서 전체가 영어가 됩니다.
+//  ⚠️ 이 서식은 한국 생활기록부 별지(제7·9·11호)를 따릅니다. 영어판은
+//     그 공식 서식이 아니라 **읽기 위한 번역본**입니다. 한국 기관에 낼
+//     서류는 한글로 뽑으세요.
 function buildTcsPreviewHtml(lang) {
+  const EN = lang === 'en';
+  const L = (ko, en) => EN ? en : ko;
   const d = tcsRecords;
   const s = tcsCurrentStudent;
   const personal = d.personal || {};
@@ -17397,41 +17442,46 @@ function buildTcsPreviewHtml(lang) {
 
   const table = (rows, emptyMsg) => rows
     ? `<table class="tdoc">${rows}</table>`
-    : `<p class="tdoc-empty">${emptyMsg || '기록 없음'}</p>`;
+    : `<p class="tdoc-empty">${emptyMsg || L('기록 없음','No records')}</p>`;
 
   const listSection = (sectionId) => {
     const sd = d[sectionId] || {};
     const rows = Object.values(sd).filter(v => v && String(v).trim());
-    if (!rows.length) return `<p class="tdoc-empty">기록 없음</p>`;
+    if (!rows.length) return `<p class="tdoc-empty">${L('기록 없음','No records')}</p>`;
     return `<table class="tdoc">${rows.map((v,i) =>
       `<tr><th class="num">${i+1}</th><td>${v}</td></tr>`).join('')}</table>`;
   };
 
   const org = tcsOrgs.find(x => x.id === tcsSelectedOrgId);
   const gf = tcsGradeFilter();
+  //  학년 이름 — 출력 언어를 따릅니다. 열쇠(k·g1…)는 그대로입니다.
+  const gradeName = (k) => EN ? (TCS_PRINT_GRADES_EN[k] || k)
+                              : ((TCS_PRINT_GRADES.find(([kk]) => kk === k) || [,k])[1]);
+  const gradeList = (suffix) => TCS_PRINT_GRADES.map(([k]) => [gradeName(k), k + (suffix || '')]);
+  const gradeLabelNow = () => { const g = tcsGradeFilter(); return g ? gradeName(g) : ''; };
 
   // ── 문서 머리 + 학생 기본 정보 ──
   const head = `
     <div class="tdoc-head">
       ${org ? `<div class="tdoc-org">${org.logo_url ? `<img src="${org.logo_url}" onerror="this.remove()"/>` : ''}<span>${escHtml(org.name||'')}</span></div>` : ''}
-      <div class="tdoc-title">학생 종합 기록부</div>
-      <div class="tdoc-sub">STUDENT COMPREHENSIVE RECORD</div>
-      ${gf ? `<div class="tdoc-grade">${tcsPrintGradeLabel()}</div>` : ''}
+      <div class="tdoc-title">${L('학생 종합 기록부','STUDENT COMPREHENSIVE RECORD')}</div>
+      <div class="tdoc-sub">${L('STUDENT COMPREHENSIVE RECORD','학생 종합 기록부')}</div>
+      ${gf ? `<div class="tdoc-grade">${escHtml(gradeLabelNow())}</div>` : ''}
     </div>
     <div class="tdoc-idwrap">
       <table class="tdoc-id">
         <tr>
-          <th>성 명</th><td>${escHtml(personal.name_ko || s.name || '')}${personal.name_en ? ` <span style="color:#6b7688;font-size:9pt">(${escHtml(personal.name_en)})</span>` : ''}</td>
-          <th>생년월일</th><td>${escHtml(personal.birth || '')}</td>
+          <th>${L('성 명','Name')}</th><td>${escHtml(personal.name_ko || s.name || '')}${personal.name_en ? ` <span style="color:#6b7688;font-size:9pt">(${escHtml(personal.name_en)})</span>` : ''}</td>
+          <th>${L('생년월일','Date of Birth')}</th><td>${escHtml(personal.birth || '')}</td>
         </tr>
         <tr>
-          <th>학 년</th><td>${escHtml(gf ? tcsPrintGradeLabel() : (s.grade || ''))}</td>
-          <th>학 교</th><td>${escHtml(school.school_name || '')}</td>
+          <th>${L('학 년','Grade')}</th><td>${escHtml(gf ? gradeLabelNow() : (s.grade || ''))}</td>
+          <th>${L('학 교','School')}</th><td>${escHtml(school.school_name || '')}</td>
         </tr>
       </table>
       <div class="tdoc-photo">${personal.photo
         ? `<img src="${imAttr(personal.photo)}" onerror="this.parentNode.classList.add('empty');this.remove()"/>`
-        : '<span>사 진<br/>3×4cm</span>'}</div>
+        : `<span>${L('사 진','Photo')}<br/>3×4cm</span>`}</div>
     </div>`;
 
   // ── 각 섹션 ──
@@ -17445,42 +17495,44 @@ function buildTcsPreviewHtml(lang) {
       return row(label, escHtml(nm) + (ph ? ` <span style="color:#5b6577">(${escHtml(ph)})</span>` : ''));
     };
     // 빈 줄은 안 찍는다 — 이 서식의 다른 칸들과 같은 규칙이다
-    return pair('아버지', 'father_name', 'father_phone')
-         + pair('어머니', 'mother_name', 'mother_phone')
-         + pair('보호자', 'guardian', 'contact');
+    return pair(L('아버지','Father'), 'father_name', 'father_phone')
+         + pair(L('어머니','Mother'), 'mother_name', 'mother_phone')
+         + pair(L('보호자','Guardian'), 'guardian', 'contact');
   };
-  if (tcsInc('personal')) parts.push(sec('인적사항') + table(
-    row('성명 (한글)', escHtml(personal.name_ko || s.name || '')) +
-    row('성명 (영문)', escHtml(personal.name_en || '')) +
-    row('생년월일', escHtml(personal.birth || '')) +
-    row('성별', escHtml(personal.gender || '')) +
-    row('국적', escHtml(personal.nationality || '')) +
+  if (tcsInc('personal')) parts.push(sec(L('인적사항','Personal Information')) + table(
+    row(L('성명 (한글)','Name (Korean)'), escHtml(personal.name_ko || s.name || '')) +
+    row(L('성명 (영문)','Name (English)'), escHtml(personal.name_en || '')) +
+    row(L('생년월일','Date of Birth'), escHtml(personal.birth || '')) +
+    row(L('성별','Gender'), escHtml(personal.gender || '')) +
+    row(L('국적','Nationality'), escHtml(personal.nationality || '')) +
     guardianRows(personal) +
-    row('주소', escHtml(personal.address || ''))));
+    row(L('주소','Address'), escHtml(personal.address || ''))));
 
-  if (tcsInc('school')) parts.push(sec('학적사항') + table(
-    row('소속 기관명', escHtml(school.school_name || '')) +
-    row('기관 구분', escHtml(school.school_type || '')) +
-    row('입학일', escHtml(school.enroll_date || '')) +
-    row('졸업(예정)일', escHtml(school.grad_date || '')) +
-    row('재학 과정', escHtml(school.course || ''))));
+  if (tcsInc('school')) parts.push(sec(L('학적사항','Enrollment')) + table(
+    row(L('소속 기관명','Institution'), escHtml(school.school_name || '')) +
+    row(L('기관 구분','Institution Type'), escHtml(school.school_type || '')) +
+    row(L('입학일','Date of Admission'), escHtml(school.enroll_date || '')) +
+    row(L('졸업(예정)일','Date of Graduation (Expected)'), escHtml(school.grad_date || '')) +
+    row(L('재학 과정','Program'), escHtml(school.course || ''))));
 
   if (tcsInc('attendance')) {
     const att = d.attendance || {};
-    let grades = [['K (유치원)','k'],['G1 (1학년)','g1'],['G2 (2학년)','g2'],['G3 (3학년)','g3'],['G4 (4학년)','g4'],['G5 (5학년)','g5'],['G6 (6학년)','g6'],['G7 (중1)','g7'],['G8 (중2)','g8'],['G9 (중3)','g9'],['G10 (고1)','g10'],['G11 (고2)','g11'],['G12 (고3)','g12']];
+    let grades = gradeList('');
     if (gf) grades = grades.filter(([,k]) => k === gf);
     // 공식 서식의 출결 표 — 결석·지각·조퇴·결과를 질병/미인정/기타로 나눠 찍는다
     const shown = grades.filter(([,k]) => att[k]);
     let attHtml;
     if (!shown.length) {
-      attHtml = table('', '출결 기록이 없습니다.');
+      attHtml = table('', L('출결 기록이 없습니다.','No attendance records.'));
     } else {
+      const attKind   = (k) => EN ? (TCS_ATT_KINDS_EN[k] || k) : k;
+      const attReason = (r) => EN ? (TCS_ATT_REASONS_EN[r] || r) : r;
       const head = `<tr>
-          <th rowspan="2">학년</th><th rowspan="2">수업일수</th>
-          ${TCS_ATT_KINDS.map(k => `<th colspan="3">${k}</th>`).join('')}
-          <th rowspan="2">특기사항</th>
+          <th rowspan="2">${L('학년','Grade')}</th><th rowspan="2">${L('수업일수','School days')}</th>
+          ${TCS_ATT_KINDS.map(k => `<th colspan="3">${attKind(k)}</th>`).join('')}
+          <th rowspan="2">${L('특기사항','Remarks')}</th>
         </tr><tr>${TCS_ATT_KINDS.map(() =>
-          TCS_ATT_REASONS.map(r => `<th>${r}</th>`).join('')).join('')}</tr>`;
+          TCS_ATT_REASONS.map(r => `<th>${attReason(r)}</th>`).join('')).join('')}</tr>`;
       const body = shown.map(([label, k]) => {
         const a = parseAttendance(att[k]);
         const cells = TCS_ATT_KINDS.map(kind =>
@@ -17492,12 +17544,12 @@ function buildTcsPreviewHtml(lang) {
       }).join('');
       attHtml = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
     }
-    parts.push(sec('출결상황') + attHtml);
+    parts.push(sec(L('출결상황','Attendance')) + attHtml);
   }
 
   if (tcsInc('academic')) {
     const ac = d.academic || {};
-    let grades = [['K (유치원)','k_grades'],['G1 (1학년)','g1_grades'],['G2 (2학년)','g2_grades'],['G3 (3학년)','g3_grades'],['G4 (4학년)','g4_grades'],['G5 (5학년)','g5_grades'],['G6 (6학년)','g6_grades'],['G7 (중1)','g7_grades'],['G8 (중2)','g8_grades'],['G9 (중3)','g9_grades'],['G10 (고1)','g10_grades'],['G11 (고2)','g11_grades'],['G12 (고3)','g12_grades']];
+    let grades = gradeList('_grades');
     if (gf) grades = grades.filter(([,k]) => k === gf + '_grades');
     const gnum = (() => {
       const g = (tcsCurrentStudent && tcsCurrentStudent.grade || '').trim();
@@ -17509,7 +17561,8 @@ function buildTcsPreviewHtml(lang) {
     const blocks = grades.filter(([,k]) => ac[k]).map(([label, k]) => {
       const rows = parseAcademicRows(ac[k]);
       if (!rows.length) return '';
-      const head = `<tr>${cols.map(c => `<th>${TCS_ACAD_FIELDS[c].label}</th>`).join('')}</tr>`;
+      //  ⚠️ label 은 앱 화면 언어를 따릅니다. 출력 언어로 골라 씁니다.
+      const head = `<tr>${cols.map(c => `<th>${EN ? TCS_ACAD_FIELDS[c].en : TCS_ACAD_FIELDS[c].ko}</th>`).join('')}</tr>`;
       const body = rows.map(r => `<tr>${cols.map(c =>
         `<td${c === 'name' || c === 'area' ? '' : ' style="text-align:center"'}>${escHtml(r[c] || '')}</td>`
       ).join('')}</tr>`).join('');
@@ -17518,32 +17571,34 @@ function buildTcsPreviewHtml(lang) {
         `<tr><th>${escHtml(r.name || '')}</th><td>${escHtml(r.detail)}</td></tr>`).join('');
       return `<h3>${escHtml(label)}</h3>`
         + `<table><thead>${head}</thead><tbody>${body}</tbody></table>`
-        + (details ? `<table><thead><tr><th style="width:110px">과목</th>`
-            + `<th>${level === 'elem' ? '성취수준 및 특기사항' : '세부능력 및 특기사항'}</th></tr></thead>`
+        + (details ? `<table><thead><tr><th style="width:110px">${L('과목','Course')}</th>`
+            + `<th>${level === 'elem' ? L('성취수준 및 특기사항','Achievement Level & Remarks')
+                                      : L('세부능력 및 특기사항','Detailed Abilities & Remarks')}</th></tr></thead>`
             + `<tbody>${details}</tbody></table>` : '');
     }).join('');
     // 전체 학년을 뽑을 때만 누계를 넣습니다 (한 학년만 뽑으면 오해를 부릅니다)
     const totRow = (!gf && (ac.total_credits || ac.avg_score)) ? `<table><tbody>`
-      + (ac.total_credits ? `<tr><th>이수학점 합계</th><td>${escHtml(ac.total_credits)}</td></tr>` : '')
-      + (ac.avg_score ? `<tr><th>원점수 평균</th><td>${escHtml(ac.avg_score)}</td></tr>` : '')
+      + (ac.total_credits ? `<tr><th>${L('이수학점 합계','Total Credits')}</th><td>${escHtml(ac.total_credits)}</td></tr>` : '')
+      + (ac.avg_score ? `<tr><th>${L('원점수 평균','Average Score')}</th><td>${escHtml(ac.avg_score)}</td></tr>` : '')
       + `</tbody></table>` : '';
-    parts.push(sec('교과학습발달상황') + (blocks ? blocks + totRow : table('', '성적 기록이 없습니다.')));
+    parts.push(sec(L('교과학습발달상황','Academic Performance'))
+      + (blocks ? blocks + totRow : table('', L('성적 기록이 없습니다.','No academic records.'))));
   }
 
   if (tcsInc('mock')) {
     const items = (d.mockexam && d.mockexam.items) || [];
-    if (items.length) parts.push(sec('모의고사 분석') + items.map(it => `
+    if (items.length) parts.push(sec(L('모의고사 분석','Practice Test Analysis')) + items.map(it => `
       <div class="tdoc-card">
-        <b class="t">${escHtml(it.subject||'과목 미상')}</b> <span class="m">${escHtml(it.exam||'')}</span>
+        <b class="t">${escHtml(it.subject || L('과목 미상','Subject not given'))}</b> <span class="m">${escHtml(it.exam||'')}</span>
         ${it.score?`<div class="r">${escHtml(it.score)}</div>`:''}
-        ${(it.weak&&it.weak.length)?`<div class="r"><b>약점</b> · ${escHtml(it.weak.join(', '))}</div>`:''}
-        ${(it.focus&&it.focus.length)?`<div class="r"><b>집중 학습</b> · ${escHtml(it.focus.join(', '))}</div>`:''}
+        ${(it.weak&&it.weak.length)?`<div class="r"><b>${L('약점','Weak areas')}</b> · ${escHtml(it.weak.join(', '))}</div>`:''}
+        ${(it.focus&&it.focus.length)?`<div class="r"><b>${L('집중 학습','Focus study')}</b> · ${escHtml(it.focus.join(', '))}</div>`:''}
       </div>`).join(''));
   }
 
   if (tcsInc('reading_ts')) {
     const rl = d._reading_included || [];
-    if (rl.length) parts.push(sec('신앙 필독서 (Triple School)') + rl.map(it => `
+    if (rl.length) parts.push(sec(L('신앙 필독서 (Triple School)','Required Faith Reading (Triple School)')) + rl.map(it => `
       <div class="tdoc-card">
         <b class="t">${escHtml(it.title||'')}</b> <span class="m">${escHtml(it.category||'')}${it.author?' · '+escHtml(it.author):''}</span>
         ${it.report?`<div class="r">${escReport(it.report)}</div>`:''}
@@ -17551,44 +17606,44 @@ function buildTcsPreviewHtml(lang) {
   }
 
   if (tcsInc('faith')) {
-    parts.push(sec('신앙 및 인성') + table(
-      row('세례 여부 / 날짜', escHtml(faith.baptism || '')) +
-      row('소속 교회', escHtml(faith.church || '')) +
-      row('성경 암송', escHtml(faith.scripture || '')) +
-      row('큐티 / 경건 생활', escHtml(faith.devotion || ''))) +
+    parts.push(sec(L('신앙 및 인성','Faith & Character')) + table(
+      row(L('세례 여부 / 날짜','Baptism / Date'), escHtml(faith.baptism || '')) +
+      row(L('소속 교회','Church'), escHtml(faith.church || '')) +
+      row(L('성경 암송','Scripture Memorization'), escHtml(faith.scripture || '')) +
+      row(L('큐티 / 경건 생활','Devotions'), escHtml(faith.devotion || ''))) +
       (faith.faith_note ? `<div class="tdoc-note">${escHtml(faith.faith_note)}</div>` : ''));
   }
 
-  if (tcsInc('activities')) parts.push(sec('창의적 체험활동') + listSection('activities'));
-  if (tcsInc('service'))    parts.push(sec('봉사활동')       + listSection('service'));
-  if (tcsInc('awards'))     parts.push(sec('수상 및 자격증')  + listSection('awards'));
-  if (tcsInc('reading'))    parts.push(sec('독서활동')       + listSection('reading'));
+  if (tcsInc('activities')) parts.push(sec(L('창의적 체험활동','Creative Experiential Activities')) + listSection('activities'));
+  if (tcsInc('service'))    parts.push(sec(L('봉사활동','Community Service'))                        + listSection('service'));
+  if (tcsInc('awards'))     parts.push(sec(L('수상 및 자격증','Awards & Certifications'))            + listSection('awards'));
+  if (tcsInc('reading'))    parts.push(sec(L('독서활동','Reading Activities'))                       + listSection('reading'));
 
-  if (tcsInc('career')) parts.push(sec('진로 및 진학') + table(
-    row('진로 희망', escHtml(career.career_goal || '')) +
-    row('검정고시', escHtml(career.ged || '')) +
+  if (tcsInc('career')) parts.push(sec(L('진로 및 진학','Career & College')) + table(
+    row(L('진로 희망','Career Goal'), escHtml(career.career_goal || '')) +
+    row(L('검정고시','GED'), escHtml(career.ged || '')) +
     row('SAT', escHtml(career.sat || '')) +
     row('ACT', escHtml(career.act || '')) +
-    row('AP 과목 및 점수', escHtml(career.ap || '')) +
+    row(L('AP 과목 및 점수','AP Courses & Scores'), escHtml(career.ap || '')) +
     row('TOEFL / IELTS', escHtml(career.toefl || '')) +
-    row('최종 진학 결과', escHtml(career.final_college || ''))));
+    row(L('최종 진학 결과','Final College Placement'), escHtml(career.final_college || ''))));
 
-  if (tcsInc('comment')) parts.push(sec('담임교사 종합의견') +
+  if (tcsInc('comment')) parts.push(sec(L('담임교사 종합의견',"Homeroom Teacher's Overall Comment")) +
     (comment.comment_ko ? `<div class="tdoc-note">${escHtml(comment.comment_ko)}</div>`
-                        : `<p class="tdoc-empty">작성된 종합의견이 없습니다.</p>`));
+                        : `<p class="tdoc-empty">${L('작성된 종합의견이 없습니다.','No overall comment has been written.')}</p>`));
 
   // ── 확인란 (문서 맨 끝) ──
   const issued = comment.issue_date || printToday();
   const sign = `
     <div class="tdoc-sign">
-      <div class="tdoc-issued">위 내용이 사실과 다름없음을 확인합니다.</div>
+      <div class="tdoc-issued">${L('위 내용이 사실과 다름없음을 확인합니다.','I certify that the above is true and correct.')}</div>
       <div class="tdoc-issued"><b>${escHtml(issued)}</b></div>
       <table class="tdoc-sign-t">
         <tr>
-          <th>담임교사</th>
-          <td class="sig">${escHtml(comment.teacher_name||'')}<span class="tdoc-seal">인</span></td>
-          <th>대표자</th>
-          <td class="sig">${escHtml(org ? org.name : (school.school_name||''))}<span class="tdoc-seal">인</span></td>
+          <th>${L('담임교사','Homeroom Teacher')}</th>
+          <td class="sig">${escHtml(comment.teacher_name||'')}<span class="tdoc-seal">${L('인','Seal')}</span></td>
+          <th>${L('대표자','Representative')}</th>
+          <td class="sig">${escHtml(org ? org.name : (school.school_name||''))}<span class="tdoc-seal">${L('인','Seal')}</span></td>
         </tr>
       </table>
     </div>`;
@@ -17631,6 +17686,10 @@ function printToday() {
 //           footerNote, margin, seal }
 function buildPrintDoc(opts) {
   const o = opts || {};
+  //  o.lang 을 주면 바닥글의 「발급일」 도 그 말로 찍습니다. 안 주면 전처럼
+  //  앱 화면 언어를 따릅니다 — 기록부처럼 화면과 따로 언어를 고르는
+  //  문서가 있어서입니다 (개선창 · 나라).
+  const pL = (ko, en) => o.lang ? (o.lang === 'en' ? en : ko) : t(ko, en);
   const org = o.org || printOrgInfo();
   const sans = "'Pretendard Variable',Pretendard,'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',Arial,sans-serif";
   const serif = "'Batang','Nanum Myeongjo','Noto Serif KR',serif";
@@ -17724,7 +17783,7 @@ ${(o.bodies && o.bodies.length ? o.bodies : [o.body || '']).map((bd, i, all) => 
   ${bd}
   ${o.footer === false ? '' : `<div class="pf">
     <span class="pf-note">${o.footerNote ? escHtml(o.footerNote) : escHtml(org.name || '')}</span>
-    <span>${t('발급일','Issued')} ${printToday()}</span>
+    <span>${pL('발급일','Issued')} ${printToday()}</span>
   </div>`}
 </div>`).join('')}
 <script>
@@ -17764,12 +17823,19 @@ function openPrintDoc(opts, win) {
 
 async function printTcsPdf() {
   if (!tcsOrgs.length) await loadRecordOrgs();
-  const content = buildTcsPreviewHtml('ko');
+  //  제목·바닥글도 **고른 출력 언어**를 따릅니다 — 본문만 영어고 제목이
+  //  한글이면 반쪽짜리 서류가 됩니다.
+  const EN = tcsDocLang === 'en';
+  const L = (ko, en) => EN ? en : ko;
+  const g = tcsGradeFilter();
+  const gLabel = !g ? '' : (EN ? (TCS_PRINT_GRADES_EN[g] || g) : tcsPrintGradeLabel());
+  const content = buildTcsPreviewHtml(tcsDocLang);
   openPrintDoc({
-    title: `TCS 기록부 — ${tcsCurrentStudent.name}${tcsGradeFilter() ? ' (' + tcsPrintGradeLabel() + ')' : ''}`,
+    lang: tcsDocLang,
+    title: `${L('TCS 기록부','TCS Student Record')} — ${tcsCurrentStudent.name}${gLabel ? ' (' + gLabel + ')' : ''}`,
     body: content,
     letterhead: false,     // 기록부 본문이 자체 표지를 갖고 있음
-    footerNote: `${tcsCurrentStudent.name}${tcsGradeFilter() ? ' · ' + tcsPrintGradeLabel() : ''} · ${t('생활기록부','Student Record')}`,
+    footerNote: `${tcsCurrentStudent.name}${gLabel ? ' · ' + gLabel : ''} · ${L('생활기록부','Student Record')}`,
   });
 }
 
