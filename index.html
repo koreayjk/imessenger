@@ -19130,7 +19130,9 @@ async function setCommCurrency(target) {
     s.tuition_monthly = nv; done++;
   }
   if (!(await saveOnly())) return;
-  showUploadToast(t(`✅ ${done}건을 ${target === '원' ? '원(₩)' : '달러($)'}으로 바꿨어요`, `✅ Converted ${done} amounts to ${target === '원' ? 'Won (₩)' : 'Dollar ($)'}`));
+  //  ⚠️ 전에는 원이 아니면 무조건 「달러($)」 라고 했습니다. 페소로 바꾸고도
+    //     달러로 바꿨다고 말하면, 맞게 바꿨는지 사람이 확인할 수가 없습니다.
+  showUploadToast(t(`✅ ${done}건을 ${curName(target)} 로 바꿨어요`, `✅ Converted ${done} amounts to ${curName(target)}`));
   renderAdminCommunities();
 }
 
@@ -27105,7 +27107,9 @@ function renderStorePage() {
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const weekStart = new Date(now.getTime() - 6*864e5);
   const cur = d.currency || '원';
-  const won = n => { const v=(Number(n)||0).toLocaleString('en-US',{maximumFractionDigits:2}); return cur==='원' ? v+'원' : cur+v; };
+  //  ⚠️ 전에는 여기서 따로 찍었습니다 — 소수 최소 자리가 없어서 $4.5 로
+    //     나왔습니다. 돈은 $4.50 이 맞습니다. 앱이 쓰는 한 곳으로 모읍니다.
+  const won = n => allowMoney(n, cur);
 
   let daySum=0, weekSum=0, monthSum=0;
   const perStu = new Map();
@@ -30983,43 +30987,15 @@ async function curRate(from, to) {
   if (!fx[f] || !fx[t2]) return null;
   return fx[t2] / fx[f];
 }
-// 예전 이름 — 학비 화면이 아직 쓴다
-async function fetchUsdKrw() { return curRate('$', '원'); }
-
-// 통화 전환 — 기존 금액을 현 환율로 자동 변환
-async function tuiSetCurrency(target) {
-  if (target === tuiCur) return;
-  // 전체 학비 기록(모든 연도) + 학생별 월 학비 확보
-  const { data: allBills } = await sb.from('tuition_bills').select('id,amount,paid_amount,currency').eq('community_id', CID());
-  const students = schoolStudents.filter(s => s.tuition_monthly != null && Number(s.tuition_monthly) > 0);
-  const cnt = (allBills||[]).length + students.length;
-  // 변환할 금액이 없으면 환율 조회 없이 통화만 전환
-  if (cnt === 0) {
-    localStorage.setItem('tui_currency_' + CID(), target);
-    tuiCur = target;
-    showUploadToast(target==='원'?t('통화를 원(₩)로 설정했어요','Currency set to Won (₩)'):t('통화를 달러($)로 설정했어요','Currency set to Dollar ($)'));
-    renderTuition();
-    return;
-  }
-  const rate = await fetchUsdKrw();
-  if (!rate) { showUploadToast(t('환율을 가져오지 못했어요. 잠시 후 다시 시도해주세요','Could not fetch the exchange rate. Please try again shortly')); return; }
-  const conv = (n) => n==null ? null : (target==='원' ? Math.round((Number(n)||0)*rate) : Math.round((Number(n)||0)/rate*100)/100);
-  const rateTxt = `1 $ ≈ ${Math.round(rate).toLocaleString('ko-KR')}원`;
-  if (!confirm(t(`현재 환율(${rateTxt})로 학비 금액을 ${curName(tuiCur)} → ${curName(target)} 으로 변환할까요?\n대상: ${cnt}건 (기록 + 학생별 월 학비)\n※ 되돌리려면 통화를 다시 바꿔야 해요.`, `Convert tuition amounts ${curName(tuiCur)} → ${curName(target)} at the current rate (${rateTxt})?\nItems: ${cnt} (records + per-student monthly tuition)\n※ To undo, switch the currency back.`))) return;
-  showUploadToast(t('환율 변환 중...','Converting…'));
-  for (const b of (allBills||[])) {
-    await sb.from('tuition_bills').update({ currency: target, amount: conv(b.amount), paid_amount: conv(b.paid_amount), updated_at: new Date().toISOString() }).eq('id', b.id);
-  }
-  for (const s of students) {
-    const nv = conv(s.tuition_monthly);
-    await sb.from('members').update({ tuition_monthly: nv }).eq('id', s.id);
-    s.tuition_monthly = nv;
-  }
-  localStorage.setItem('tui_currency_' + CID(), target);
-  tuiCur = target;
-  showUploadToast(target==='원'?t('✅ 원(₩)로 변환 완료','✅ Converted to Won (₩)'):t('✅ 달러($)로 변환 완료','✅ Converted to Dollar ($)'));
-  await renderTuitionHub();
-}
+//  🗑 tuiSetCurrency() / fetchUsdKrw() 를 지웠습니다 (2026-12-05).
+//
+//  ⚠️ 부르는 곳이 없는데 **환율이 틀려 있었습니다.** 어느 통화에서 어느
+//     통화로 바꾸든 fetchUsdKrw() (= 무조건 $→원) 환율을 금액에 곱했습니다.
+//     페소 학비를 달러로 바꾸면 1,400배가 될 코드였습니다.
+//  학비 화면은 이제 통화를 직접 안 바꿉니다 — tuiCurrencyHint() 가
+//  「관리자 → 공동체 설정」 으로 보냅니다. 통화를 한 곳에서만 정하지
+//  않으면 용돈은 원, 학비는 달러처럼 어긋납니다.
+//  바꾸는 일은 setCommCurrency() 가 curRate(from, to) 로 제대로 합니다.
 
 // 통화는 이제 공동체 설정 한 곳에서 정한다. 화면마다 따로 바꾸면
 // 용돈은 원, 학비는 달러처럼 어긋나기 때문이다.
@@ -35436,7 +35412,7 @@ function s360AllowCard(entries) {
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
       <input id="s360al-date" type="date" value="${attTodayStr()}" style="${inp}"/>
       <select id="s360al-cat" style="${inp}">${catOpts}</select>
-      <div style="display:flex;gap:4px">${cBtn('원','₩')}${cBtn('$','$')}</div>
+      <div style="display:flex;gap:4px">${Object.keys(CURRENCIES).map(v=>cBtn(v,curSign(v))).join('')}</div>
       <input id="s360al-amount" type="number" min="0" step="${curStep(s360AllowCur)}" placeholder="${t('금액','Amount')}" style="${inp};width:96px"/>
     </div>
     <div style="display:flex;gap:6px">
@@ -35516,7 +35492,7 @@ function s360DepCard(entries) {
     <div style="display:flex;gap:6px;margin-bottom:8px">${tBtn('in',t('입금 ＋','Deposit ＋'),'#2a7a5a')}${tBtn('out',t('출금 －','Withdraw －'),'#c0392b')}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
       <input id="s360dep-date" type="date" value="${attTodayStr()}" style="${inp}"/>
-      <div style="display:flex;gap:4px">${cBtn('원','₩')}${cBtn('$','$')}</div>
+      <div style="display:flex;gap:4px">${Object.keys(CURRENCIES).map(v=>cBtn(v,curSign(v))).join('')}</div>
       <input id="s360dep-amount" type="number" min="0" step="${curStep(s360DepCur)}" placeholder="${t('금액','Amount')}" style="${inp};width:110px"/>
     </div>
     <div style="display:flex;gap:6px">
@@ -36500,7 +36476,9 @@ function renderDeposit(list) {
   </div>`;
 }
 
-function allowWon(n) { return (Number(n)||0).toLocaleString('ko-KR') + '원'; }
+//  🗑 allowWon() 을 지웠습니다 (2026-12-05) — 부르는 곳이 없는데 '원' 이
+//     박혀 있어서, 돈 찍는 함수를 찾다가 집어 쓰면 또 원으로 나옵니다.
+//     금액은 전부 아래 allowMoney(n, cur) 하나로 찍습니다.
 // 쓸 수 있는 통화. 새 통화를 더하려면 여기 한 줄만 보태면 된다 —
 // 표기·소수점·입력 단위·환율이 전부 여기서 나온다.
 //  dec  : 소수 몇 자리까지 (원은 0, 달러·페소는 2)
@@ -36865,7 +36843,7 @@ function renderAllowance() {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
         <input id="allow-date" type="date" value="${attTodayStr()}" style="${inp}"/>
         <select id="allow-cat" style="${inp}">${catOpts}</select>
-        <div style="display:flex;gap:4px">${curBtn('원',t('₩ 원','₩ KRW'))}${curBtn('$',t('$ 달러','$ USD'))}</div>
+        <div style="display:flex;gap:4px">${Object.keys(CURRENCIES).map(v=>curBtn(v, curSign(v)+' '+t(curOf(v).ko.split(' ')[0], curOf(v).code))).join('')}</div>
         <input id="allow-amount" type="number" min="0" step="${curStep(allowCurrency)}" placeholder="${t('금액','Amount')}" style="${inp};width:110px"/>
       </div>
       <div style="display:flex;gap:8px">
