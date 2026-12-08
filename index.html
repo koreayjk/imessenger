@@ -10823,7 +10823,7 @@ const HOME_WIDGETS = {
           style="display:flex;align-items:center;gap:9px;padding:9px 12px;border-radius:10px;background:var(--bg);text-decoration:none;transition:background .12s"
           onmouseover="this.style.background='var(--asoft)'" onmouseout="this.style.background='var(--bg)'">
           <div style="width:22px;height:22px;border-radius:6px;background:${['#2a5298','#60794E','#52707E','#7B6BA0'][i]};color:white;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</div>
-          <div style="font-size:13px;font-weight:600;color:var(--ink)">${r}</div>
+          <div style="font-size:13px;font-weight:600;color:var(--ink)">${escHtml(mcRefLabel(r))}</div>
         </a>`).join('')}
       </div>`)
   },
@@ -23997,11 +23997,58 @@ function getMcCheyneToday() {
   return MCCHEYNE[Math.max(0, Math.min(364, idx))] || MCCHEYNE[0];
 }
 
+//  📖 성경책 이름 — 한글 약자 ↔ 영어
+//
+//  ⚠️ 위 MCCHEYNE 표는 한글 약자(「대하8」·「요삼1」)만 들고 있습니다.
+//     그래서 **앱을 영어로 쓰는 분에게도 한글로 보였습니다.** 표를 영어로
+//     한 벌 더 만들지 않습니다 — 365일 × 4구절을 두 벌 두면 한쪽만 고쳐져
+//     어긋납니다. 약자만 바꿔 끼웁니다.
+//  url : 바이블게이트웨이 주소에 쓰는 전체 이름
+//  en  : 화면에 쓰는 짧은 이름 (칸이 좁아서 전체 이름은 안 들어갑니다)
+const MC_BOOKS = {
+  '창':['Genesis','Gen'], '출':['Exodus','Exod'], '레':['Leviticus','Lev'],
+  '민':['Numbers','Num'], '신':['Deuteronomy','Deut'], '수':['Joshua','Josh'],
+  '삿':['Judges','Judg'], '룻':['Ruth','Ruth'], '삼상':['1+Samuel','1 Sam'],
+  '삼하':['2+Samuel','2 Sam'], '왕상':['1+Kings','1 Kgs'], '왕하':['2+Kings','2 Kgs'],
+  '대상':['1+Chronicles','1 Chr'], '대하':['2+Chronicles','2 Chr'], '스':['Ezra','Ezra'],
+  '느':['Nehemiah','Neh'], '에':['Esther','Esth'], '욥':['Job','Job'],
+  '시':['Psalms','Ps'], '잠':['Proverbs','Prov'], '전':['Ecclesiastes','Eccl'],
+  '아':['Song+of+Solomon','Song'], '사':['Isaiah','Isa'], '렘':['Jeremiah','Jer'],
+  '애':['Lamentations','Lam'], '겔':['Ezekiel','Ezek'], '단':['Daniel','Dan'],
+  '호':['Hosea','Hos'], '욜':['Joel','Joel'], '암':['Amos','Amos'],
+  '옵':['Obadiah','Obad'], '욘':['Jonah','Jonah'], '미':['Micah','Mic'],
+  '나':['Nahum','Nah'], '합':['Habakkuk','Hab'], '습':['Zephaniah','Zeph'],
+  '학':['Haggai','Hag'], '슥':['Zechariah','Zech'], '말':['Malachi','Mal'],
+  '마':['Matthew','Matt'], '막':['Mark','Mark'], '눅':['Luke','Luke'],
+  '요':['John','John'], '행':['Acts','Acts'], '롬':['Romans','Rom'],
+  '고전':['1+Corinthians','1 Cor'], '고후':['2+Corinthians','2 Cor'],
+  '갈':['Galatians','Gal'], '엡':['Ephesians','Eph'], '빌':['Philippians','Phil'],
+  '골':['Colossians','Col'], '살전':['1+Thessalonians','1 Thess'],
+  '살후':['2+Thessalonians','2 Thess'], '딤전':['1+Timothy','1 Tim'],
+  '딤후':['2+Timothy','2 Tim'], '딛':['Titus','Titus'], '몬':['Philemon','Phlm'],
+  '히':['Hebrews','Heb'], '약':['James','Jas'], '벧전':['1+Peter','1 Pet'],
+  '벧후':['2+Peter','2 Pet'], '요일':['1+John','1 John'], '요이':['2+John','2 John'],
+  '요삼':['3+John','3 John'], '유':['Jude','Jude'], '계':['Revelation','Rev'],
+};
+//  ⚠️ 긴 약자부터 찾아야 합니다. '요' 를 먼저 보면 '요삼1' 이 요한복음이 됩니다.
+const MC_KEYS = Object.keys(MC_BOOKS).sort((a, b) => b.length - a.length);
+function mcSplit(ref) {
+  const key = MC_KEYS.find(k => String(ref || '').startsWith(k)) || '';
+  return { key, rest: String(ref || '').slice(key.length) };
+}
+
+//  화면에 적을 이름. 한글 화면은 적힌 그대로, 영어 화면은 영어로.
+//  장·절 부분(8 · 1:1-38 · 9-10 · 36,45)은 그대로 둡니다 — 숫자는 같습니다.
+function mcRefLabel(ref) {
+  if (APP_LANG !== 'en') return ref;
+  const { key, rest } = mcSplit(ref);
+  if (!key) return ref;
+  return MC_BOOKS[key][1] + ' ' + rest;
+}
+
 function getMcCheyneUrl(ref) {
-  const bookMap = {'창':'Genesis','출':'Exodus','레':'Leviticus','민':'Numbers','신':'Deuteronomy','수':'Joshua','삿':'Judges','룻':'Ruth','삼상':'1+Samuel','삼하':'2+Samuel','왕상':'1+Kings','왕하':'2+Kings','대상':'1+Chronicles','대하':'2+Chronicles','스':'Ezra','느':'Nehemiah','에':'Esther','욥':'Job','시':'Psalms','잠':'Proverbs','전':'Ecclesiastes','아':'Song+of+Solomon','사':'Isaiah','렘':'Jeremiah','애':'Lamentations','겔':'Ezekiel','단':'Daniel','호':'Hosea','욜':'Joel','암':'Amos','옵':'Obadiah','욘':'Jonah','미':'Micah','나':'Nahum','합':'Habakkuk','습':'Zephaniah','학':'Haggai','슥':'Zechariah','말':'Malachi','마':'Matthew','막':'Mark','눅':'Luke','요':'John','행':'Acts','롬':'Romans','고전':'1+Corinthians','고후':'2+Corinthians','갈':'Galatians','엡':'Ephesians','빌':'Philippians','골':'Colossians','살전':'1+Thessalonians','살후':'2+Thessalonians','딤전':'1+Timothy','딤후':'2+Timothy','딛':'Titus','몬':'Philemon','히':'Hebrews','약':'James','벧전':'1+Peter','벧후':'2+Peter','요일':'1+John','요이':'2+John','요삼':'3+John','유':'Jude','계':'Revelation'};
-  const bookKey = Object.keys(bookMap).sort((a,b)=>b.length-a.length).find(k=>ref.startsWith(k))||'';
-  const eng = bookMap[bookKey]||'Genesis';
-  const rest = ref.slice(bookKey.length);
+  const { key, rest } = mcSplit(ref);
+  const eng = (MC_BOOKS[key] || MC_BOOKS['창'])[0];
   return `https://www.biblegateway.com/passage/?search=${eng}+${rest}&version=NIV`;
 }
 

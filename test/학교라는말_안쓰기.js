@@ -46,8 +46,34 @@ console.log('\n② 생기부 칸');
 ok(src.includes("label:t('소속 기관명','Organization')"), '「학교명」 → 「소속 기관명」');
 ok(src.includes("label:t('기관 구분','Organization Type')"), '「학교 구분」 → 「기관 구분」');
 ok(src.includes("label:t('대표자','Representative')"), '「학교장」 → 「대표자」');
-ok(src.includes("row('소속 기관명'") && src.includes("row('기관 구분'"), '인쇄물 표에도 반영됐다');
-ok(src.includes('<th>대표자</th>') && !src.includes('<th>학교장</th>'), '인쇄물 표 머리가 「대표자」 다');
+//  ⚠️ 전에는 소스 글자를 그대로 찾았습니다 —
+//       src.includes("row('소속 기관명'")  ·  src.includes('<th>대표자</th>')
+//     그런데 생기부에 영어 출력을 붙이면서 그 자리가
+//       row(L('소속 기관명','Institution'))  ·  <th>${L('대표자','Representative')}</th>
+//     로 바뀌자, **말은 그대로인데 시험만 깨졌습니다.** 글자 모양에 매여
+//     있으면 멀쩡한 손질에도 빨간불이 뜹니다. 그래서 **그려진 문서**를 봅니다.
+//     (그래도 '학교장' 같은 옛말이 소스에 남지 않았는지는 같이 봅니다)
+{
+  const doc = await pg.evaluate(() => {
+    tcsCurrentStudent = { id:'s1', name:'홍길동', grade:'G10 (고1)' };
+    tcsOrgs = []; tcsSelectedOrgId = ''; tcsInclude = null; tcsPrintGrade = 'ALL';
+    tcsRecords = { personal:{ name_ko:'홍길동' },
+                   school:{ school_name:'리뉴젠', school_type:'대안학교' },
+                   faith:{}, career:{}, comment:{ teacher_name:'김선생' },
+                   attendance:{}, academic:{} };
+    const d = document.createElement('div');
+    d.innerHTML = buildTcsPreviewHtml('ko');
+    return d.innerText.replace(/\s+/g, ' ');
+  });
+  ok(doc.includes('소속 기관명') && doc.includes('기관 구분'),
+     '인쇄물에 「소속 기관명 · 기관 구분」 으로 찍힌다',
+     doc.slice(0, 90));
+  ok(doc.includes('대표자') && !doc.includes('학교장'),
+     '인쇄물 확인란이 「대표자」 다',
+     (doc.match(/.{0,12}(대표자|학교장).{0,10}/) || [])[0]);
+  ok(!/<th>학교장<\/th>/.test(src) && !/row\('학교명'/.test(src),
+     '소스에도 옛말이 안 남아 있다');
+}
 
 console.log('\n③ ⚠️ 고를 수 있는 값은 그대로 — 운영 73건이 걸려 있다');
 {
