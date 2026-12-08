@@ -58,7 +58,10 @@ console.log('\n① 차례로 기다리는 단계 세기');
      '읽음표시를 혼자 기다리지 않는다');
 
   console.log('\n④ 읽음 쓰기는 그린 뒤에');
-  const iRender = code.indexOf('renderMessages(msgsWithReactions');
+  //  ⚠️ 전에는 renderMessages(msgsWithReactions 라는 **글자 그대로**를 찾았습니다.
+  //     글부터 그리게 고치면서 그 줄이 renderMessages((msgs||[]).map(...)) 로
+  //     바뀌자, 말은 맞는데 시험만 깨졌습니다. 함수 이름으로 찾습니다.
+  const iRender = code.indexOf('renderMessages(');
   const iMark   = code.indexOf('markAllRead(msgs');
   ok(iRender > 0 && iMark > iRender,
      '읽음 쓰기가 그리기 **뒤**에 온다 ← 앞에 있으면 그만큼 늦게 보인다',
@@ -115,6 +118,76 @@ console.log('\n⑤ 빨라지느라 빠뜨린 것은 없는가');
   ok(r.announce, '공지 배너도 나온다 (기다리지 않아도)');
   ok(!!r.name.trim(), '방 이름이 머리글에 적힌다', r.name);
   ok(r.readWrites >= 1, '읽음 표시가 **써진다** (그린 뒤라도 꼭 쓴다)', r.readWrites + '번');
+  await pg.close();
+}
+
+// ── ⑧ 글부터 그리고 리액션·읽음은 나중에 ───────────────────
+//
+//  두 번째로 재 보니, 한꺼번에 보내도 **리액션과 읽음을 다 받은 뒤에야**
+//  그리고 있었습니다. 글이 다 와 있는데 100ms 를 더 기다린 셈입니다.
+//  글이 눈에 보이기까지 — 265ms → 101ms (운영 서버에서 쟀습니다).
+//
+//  ⚠️ 읽음 수는 **내가 보낸 글에만** 붙습니다 (msgHtml 의 if (isMine)).
+//     그런데 200개 전부의 읽음을 받고 있었습니다. 운영 자료로 재 보니
+//     누구나 1,939줄(79KB)을 받는데 쓰는 건 자기 글 것뿐이라, 글을 적게
+//     쓴 사람은 92%를 받아서 버렸습니다.
+console.log('\n⑧ 글부터 그리고, 리액션·읽음은 와서 채운다');
+{
+  const src = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const i = src.indexOf('async function openChannel');
+  const j = src.indexOf('// 리액션 새로고침', i);
+  const code = src.slice(i, j).split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l)).join('\n');
+
+  const iRender = code.indexOf('renderMessages(');
+  const iFetch  = code.indexOf('await Promise.all([');
+  ok(iRender > 0 && iFetch > iRender,
+     '그리기가 리액션·읽음 **받기보다 먼저** 온다', 'render@' + iRender + ' fetch@' + iFetch);
+  ok(/renderMessages\(\(msgs\|\|\[\]\)\.map\(m => \(\{ \.\.\.m, reactions: \[\] \}\)\), \{\}\)/.test(code),
+     '처음엔 리액션·읽음 없이 글만 그린다');
+  ok(/paintReactions\(reactionsMap, msgIds\)/.test(code) && /paintReadLabels\(readMap, myIds\)/.test(code),
+     '와서 그 자리에 끼워 넣는다 (전체를 다시 안 그린다 — 보던 자리가 안 튄다)');
+  ok(/const myIds = \(msgs\|\|\[\]\)\.filter\(m => m\.sender_id === ME\.id\)/.test(code),
+     '읽음은 **내가 보낸 글만** 받는다 ← 200개 다 받으면 92%를 버린다');
+  ok(/in\('message_id', myIds\)/.test(code), '읽음 질의에 내 글 id 만 넣는다');
+  ok(/currentChannel\.id !== id\) return/.test(code),
+     '그 사이 다른 방으로 옮겼으면 그 방 화면을 안 건드린다');
+  ok(/function paintReactions/.test(src) && /function paintReadLabels/.test(src),
+     '칠하는 일을 따로 떼어 두 곳(처음 열 때·실시간 갱신)이 같은 것을 쓴다');
+}
+
+// ── ⑨ 나중에 채워도 빠지는 것이 없는가 ─────────────────────
+console.log('\n⑨ 나중에 채워도 다 나오는가');
+{
+  const pg = await openApp(b, { as:'teacher' });
+  const r = await pg.evaluate(async () => {
+    const ch = channels[0];
+    window.__DB.messages = [
+      { id:'m1', channel_id:ch.id, sender_id:'other', sender_name:'홍길동', text:'남이 쓴 글',
+        created_at:'2026-12-01T01:00:00Z' },
+      { id:'m2', channel_id:ch.id, sender_id:'me', sender_name:'김선생', text:'내가 쓴 글',
+        created_at:'2026-12-01T02:00:00Z' },
+    ];
+    window.__DB.message_reactions = [{ id:'r1', message_id:'m1', member_id:'other', emoji:'👍' }];
+    //  내 글(m2)을 두 사람이 읽었다
+    window.__DB.message_reads = [{ id:'rd1', message_id:'m2', member_id:'other' },
+                                 { id:'rd2', message_id:'m2', member_id:'other2' }];
+    window.__DB.channel_members = [{ channel_id:ch.id, member_id:'me' },
+                                   { channel_id:ch.id, member_id:'other' },
+                                   { channel_id:ch.id, member_id:'other2' }];
+    setMode('chat');
+    await openChannel(ch.id);
+    await new Promise(r => setTimeout(r, 700));
+    const mine = document.querySelector('.msg-row[data-id="m2"]');
+    return {
+      rows: document.querySelectorAll('.msg-row').length,
+      reaction: /👍/.test(document.body.innerText),
+      readLabel: mine ? (mine.querySelector('.read-label')||{}).textContent || '' : '(없음)',
+    };
+  });
+  ok(r.rows === 2, '글이 다 그려진다', r.rows);
+  ok(r.reaction, '리액션이 **나중에 와서** 끼워진다', String(r.reaction));
+  ok(/모두 읽음|All read/.test(r.readLabel),
+     '내 글의 읽음 수도 나중에 채워진다 (둘 다 읽었으니 「모두 읽음」)', r.readLabel);
   await pg.close();
 }
 

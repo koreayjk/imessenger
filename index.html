@@ -6079,44 +6079,58 @@ async function openChannel(id) {
   oldestAt = msgs.length ? msgs[0].created_at : null;
   olderBusy = false;
 
-  // 리액션 · 읽음표시 · 투표 — **한꺼번에** 보낸다.
-  //  ⚠️ 전에는 차례로 기다렸습니다 (리액션 받고 → 읽음표시 받고 → 투표).
-  //     서로 기다릴 까닭이 없습니다. 모두 msgIds 하나만 있으면 됩니다.
-  //     차례로 하면 왕복 세 번, 같이 하면 한 번입니다.
+  // ⚡ 글부터 그립니다. 리액션·읽음은 와서 끼워 넣습니다.
+  //
+  //    ⚠️ 전에는 리액션과 읽음을 **다 받은 뒤에야** 그렸습니다. 둘 다
+  //       서버를 한 번 더 다녀와야 해서, 글이 다 와 있는데도 100ms 쯤
+  //       더 기다렸습니다. 글이 먼저 보이는 것이 사람에게 중요합니다.
+  //       리액션 칩과 읽음 숫자는 그 자리에 **끼워 넣습니다** — 전체를
+  //       다시 그리지 않아서 보던 자리가 안 튑니다.
   const msgIds = (msgs||[]).map(m=>m.id);
   pollVotesByMsg = {}; pollMsgCache = {}; pollOptsByMsg = {};
   const pollIds = (msgs||[]).filter(m => m.kind === 'poll').map(m => m.id);
 
+  //  ⚠️ 읽음 수는 **내가 보낸 글에만** 붙습니다 (msgHtml 의 if (isMine)).
+  //     그런데 200개 전부의 읽음을 받고 있었습니다. 운영 자료로 재 보니
+  //     누구나 1,939줄(79KB)을 받는데 실제로 쓰는 건 자기 글 것뿐이라,
+  //     글을 적게 쓴 사람은 **92%를 받아서 버리고** 있었습니다.
+  //     내 글 것만 받습니다.
+  const myIds = (msgs||[]).filter(m => m.sender_id === ME.id).map(m => m.id);
+
+  renderMessages((msgs||[]).map(m => ({ ...m, reactions: [] })), {});
+
+  //  ⚠️ 읽음 쓰기는 **그린 뒤에** 합니다. 사람이 기다릴 일이 아닙니다 —
+  //     전에는 이걸 기다리느라 글이 110ms 늦게 보였습니다.
+  markAllRead(msgs||[]).catch(() => {});
+
   const [reactRes, readRes, pvRes] = await Promise.all([
     msgIds.length ? sb.from('message_reactions').select('*').in('message_id', msgIds)
                   : Promise.resolve({ data: [] }),
-    msgIds.length ? sb.from('message_reads').select('message_id, member_id').in('message_id', msgIds)
-                  : Promise.resolve({ data: [] }),
+    myIds.length ? sb.from('message_reads').select('message_id, member_id').in('message_id', myIds)
+                 : Promise.resolve({ data: [] }),
     pollIds.length ? sb.from('poll_votes').select('*').in('message_id', pollIds)
                    : Promise.resolve({ data: [] }),
     pollIds.length ? loadPollOptions(pollIds) : Promise.resolve(null),
   ]);
+  //  그 사이에 다른 방으로 옮겼으면 그 방 화면을 건드리면 안 된다
+  if (!currentChannel || currentChannel.id !== id) return;
 
   const reactionsMap = {};
   (reactRes.data||[]).forEach(r => {
     (reactionsMap[r.message_id] = reactionsMap[r.message_id] || []).push(r);
   });
-  const msgsWithReactions = (msgs||[]).map(m => ({ ...m, reactions: reactionsMap[m.id]||[] }));
-
   const readMap = {};
   (readRes.data||[]).forEach(r => {
     (readMap[r.message_id] = readMap[r.message_id] || new Set()).add(r.member_id);
   });
-
   (pvRes.data||[]).forEach(v => {
     (pollVotesByMsg[v.message_id] = pollVotesByMsg[v.message_id] || []).push(v);
   });
 
-  renderMessages(msgsWithReactions, readMap);
-
-  //  ⚠️ 읽음 쓰기는 **그린 뒤에** 합니다. 사람이 기다릴 일이 아닙니다 —
-  //     전에는 이걸 기다리느라 글이 110ms 늦게 보였습니다.
-  markAllRead(msgs||[]).catch(() => {});
+  _lastReadMap = readMap;
+  paintReactions(reactionsMap, msgIds);
+  paintReadLabels(readMap, myIds);
+  pollIds.forEach(mid => { try { rerenderPoll(mid); } catch (_) {} });
 
   // 실시간 구독
   if (realtimeSub) sb.removeChannel(realtimeSub);
@@ -6168,7 +6182,15 @@ async function refreshReactions() {
     if (!map[r.message_id]) map[r.message_id] = [];
     map[r.message_id].push(r);
   });
-  ids.forEach(id => {
+  paintReactions(map, ids);
+}
+
+//  받아 둔 자료로 **화면만** 고친다 (다시 받아오지 않는다).
+//  방을 처음 열 때도 이걸 씁니다 — 글을 먼저 그려 두고, 리액션이 오면
+//  그 자리에 끼워 넣습니다. 전체를 다시 그리지 않아서 보던 자리가 안 튑니다.
+function paintReactions(map, ids) {
+  (ids || Array.from(document.querySelectorAll('.msg-row[data-id]')).map(el => el.dataset.id))
+    .forEach(id => {
     const el = document.querySelector(`.msg-row[data-id="${id}"]`);
     if (!el) return;
     let reactionEl = el.querySelector('.msg-reactions');
@@ -6298,12 +6320,20 @@ async function refreshReadCounts() {
     readMap[r.message_id].add(r.member_id);
   });
 
+  paintReadLabels(readMap, ids);
+}
+
+//  받아 둔 자료로 읽음 수만 고친다 (다시 받아오지 않는다).
+//  ⚠️ 읽음 수는 **내가 보낸 글에만** 붙습니다 (msgHtml 의 if (isMine)).
+//     그래서 .msg-row.mine 만 봅니다.
+function paintReadLabels(readMap, ids) {
+  const list = ids || Array.from(document.querySelectorAll('.msg-row.mine[data-id]')).map(el => el.dataset.id);
   // 채널 멤버 수 (나 제외)
   const chMemberCount = currentChannelMemberIds.size > 0
     ? currentChannelMemberIds.size - 1
     : Object.keys(members).length - 1;
 
-  ids.forEach(id => {
+  list.forEach(id => {
     const el = document.querySelector(`.msg-row[data-id="${id}"]`);
     if (!el) return;
     const readEl = el.querySelector('.read-label');
@@ -6312,7 +6342,7 @@ async function refreshReadCounts() {
     const readerCount = [...readers].filter(x => x !== ME.id).length;   // 내(보낸 사람) 읽음 제외
     const unread = Math.max(0, chMemberCount - readerCount);
     if (chMemberCount > 0 && unread === 0) {
-      readEl.textContent = '모두 읽음 ✓';
+      readEl.textContent = t('모두 읽음 ✓','All read ✓');
       readEl.style.color = 'var(--sage)';
     } else if (unread > 0) {
       readEl.textContent = unread;
@@ -22415,8 +22445,17 @@ async function initNotePage() {
 }
 async function loadImNotes() {
   try {
-    // RLS 가 '내 노트 + 같은 공동체의 전체공개 노트' 만 돌려줍니다
+    //  RLS 가 '내 노트 + 같은 공동체의 전체공개 노트' 만 돌려줍니다.
+    //
+    //  ⚠️ 그런데 **내가 쓴 노트는 공동체를 안 가리고** 따라옵니다.
+    //     그래서 선교사님이 IM USA 에 계신데도 공동체 전환으로 IMOHP 에서
+    //     만드신 주간미팅·데일리보고서 노트북이 목록에 섞여 있었습니다
+    //     (16개). 남의 노트가 샌 것은 아니지만, 학사·재정·채팅은 모두
+    //     보고 있는 공동체를 따르는데 노트만 안 따라서 어수선했습니다.
+    //     지금 보고 있는 공동체 것만 보여 줍니다 — 지워지는 것은 없고,
+    //     공동체를 바꾸면 그쪽 노트가 보입니다.
     const { data, error } = await sb.from('notes').select('*')
+      .eq('community_id', CID())
       .order('pinned', { ascending: false })
       .order('updated_at', { ascending: false })
       .limit(2000);
