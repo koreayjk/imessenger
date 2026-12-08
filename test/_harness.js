@@ -54,6 +54,11 @@ function dbScript() {
   return `(() => {
     const DB = window.__seed();
     window.__DB = DB; window.__ins = []; window.__upd = []; window.__err = null;
+    //  ⚠️ 「저장은 됐는데 답이 오다가 끊긴」 경우를 재는 자리입니다.
+    //     __err 로는 못 잽니다 — 그쪽은 저장도 안 됩니다. 채팅에서 「보냈는데
+    //     새로고침해야 보인다」 가 바로 이 경우라, 이것 없이는 재지 못합니다.
+    //     window.__swallow = { table:'messages', times:1 }
+    window.__swallow = null;
     window.__rpc = []; window.__rm = []; window.__rmResult = null;
     window.__fn = []; window.__fnResult = {};
     let seq = 0;
@@ -100,6 +105,11 @@ function dbScript() {
           const rows = arr.map(x => Object.assign({ id: this._t+'-'+(++seq), created_at:new Date().toISOString() }, x));
           (DB[this._t] = DB[this._t] || []).push(...rows);
           window.__ins.push({ t:this._t, rows });
+          //  저장은 해 놓고 답만 삼킨다 (회선이 끊긴 흉내)
+          if (window.__swallow && window.__swallow.table === this._t) {
+            if (window.__swallow.times != null && --window.__swallow.times <= 0) window.__swallow = null;
+            return Promise.resolve({ data:null, error:{ message:'Failed to fetch' } }).then(res, rej);
+          }
           return Promise.resolve({ data: this._s ? rows[0] : rows, error:null }).then(res, rej);
         }
         let rows = (DB[this._t] || []).slice();

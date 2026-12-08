@@ -6010,7 +6010,7 @@ async function openChannel(id) {
   //       새 질의를 더할 때는 이 묶음에 같이 태우세요.
   const crossP = loadCrossChannelMembers(currentChannel);
   const msgsP  = sb.from('messages').select('*')
-                   .eq('channel_id', id).order('created_at', {ascending:false}).limit(MSG_PAGE);
+                   .eq('channel_id', id).order('created_at', {ascending:false}).limit(MSG_FIRST);
   const annP   = sb.from('channels')
                    .select('announce_text,announce_name,announce_msg_id,announce_by,announce_at')
                    .eq('id', id).single();
@@ -6074,8 +6074,8 @@ async function openChannel(id) {
   //  🌐 방이면 다른 공동체 사람 이름이 채워진 뒤에 그려야 한다
   try { await crossP; } catch (_) {}
   const msgs = (msgsDesc || []).slice().reverse();
-  //  한 묶음을 꽉 채워 왔으면 더 있을 수 있다
-  olderMaybe = (msgsDesc || []).length >= MSG_PAGE;
+  //  첫 묶음을 꽉 채워 왔으면 더 있을 수 있다 (첫 묶음은 MSG_FIRST 개)
+  olderMaybe = (msgsDesc || []).length >= MSG_FIRST;
   oldestAt = msgs.length ? msgs[0].created_at : null;
   olderBusy = false;
 
@@ -6134,6 +6134,7 @@ async function openChannel(id) {
 
   // 실시간 구독
   if (realtimeSub) sb.removeChannel(realtimeSub);
+  let subbedOnce = false;
   realtimeSub = sb.channel(`chat:${id}`)
     .on('postgres_changes', { event:'INSERT', schema:'public', table:'messages', filter:`channel_id=eq.${id}` },
       async (payload) => {
@@ -6167,7 +6168,14 @@ async function openChannel(id) {
         const ci = channels.find(c=>c.id===id); if (ci) Object.assign(ci, payload.new);
         if (cur !== next || (currentChannel.announce_at||'') !== (payload.new.announce_at||'')) { _announceExpanded = false; renderAnnouncement(); }
       })
-    .subscribe();
+    //  ⚠️ 소켓이 끊겼다 붙으면 그 사이에 온 글을 **놓칩니다**. 붙을 때마다
+    //     메꿉니다 — 그래서 새로고침하지 않아도 들어옵니다.
+    //     처음 붙을 때는 메꿀 것이 없으므로 한 번 건너뜁니다 (쓸데없는 조회).
+    .subscribe((status) => {
+      if (status !== 'SUBSCRIBED') return;
+      if (!subbedOnce) { subbedOnce = true; return; }
+      if (currentChannel && currentChannel.id === id) syncNewMessages();
+    });
 }
 
 // 리액션 새로고침
@@ -6361,7 +6369,22 @@ function paintReadLabels(readMap, ids) {
 //
 //  최신 200개만 불러오고 끝이었습니다. 숫자만 키우면 글이 많은 방은
 //  열리는 데만 한참 걸립니다. 맨 위에서 한 묶음씩 더 가져옵니다.
-const MSG_PAGE = 200;
+const MSG_PAGE = 200;     // [이전 글] 한 묶음 크기
+
+//  ⚡ 방을 처음 열 때는 **적게** 가져옵니다.
+//
+//    선교사님: 「카톡은 방 들어가면 일정한 것만 먼저 부르고, 스크롤해서
+//               올라가면 이전 것을 불러서 보여주던데 그게 좋지 않아?」
+//
+//    맞습니다. 운영 자료로 재 봤습니다 (IntoGen · 999개짜리 방) —
+//      최신 200개 → 149 KB
+//      최신  60개 →  46 KB
+//    103KB 를 **글이 보이기 전에** 받고 있었습니다. 이 컨테이너는 회선이
+//    빨라서 차이가 작지만(3.5MB/s), 쓰시는 분들은 휴대폰입니다. 4G 에서
+//    149KB 는 0.3~0.6초, 46KB 는 0.1~0.2초입니다.
+//    ⚠️ 60개면 휴대폰 화면 네댓 장 분량입니다. 그보다 위로 올리면
+//       **저절로** 다음 묶음을 불러옵니다 (단추도 그대로 둡니다).
+const MSG_FIRST = 60;
 let olderMaybe = false;   // 더 옛날 글이 있을 수 있나
 let oldestAt = null;      // 지금 화면에서 제일 오래된 글의 시각
 let olderBusy = false;
@@ -6425,6 +6448,24 @@ async function loadOlderMessages() {
   }
 }
 
+//  ⬆️ 위로 올리면 저절로 이전 글을 불러온다 (카톡처럼)
+//
+//  ⚠️ 단추도 그대로 둡니다. 저절로 불러오는 것이 안 될 때(스크롤이 아주
+//     짧은 방, 손가락 대신 키보드로 올릴 때)가 있고, 눌러서 가져오는 쪽이
+//     확실합니다. 띠에 단추가 있으면 사람이 기다리는지 아는 데도 좋습니다.
+//  ⚠️ 한 번만 겁니다. 방을 바꿀 때마다 또 걸면 같은 칸에 귀가 여러 개
+//     붙어서, 한 번 올릴 때 여러 묶음을 한꺼번에 불러옵니다.
+let _msgScrollBound = false;
+function msgScrollWatch(area) {
+  if (!area || _msgScrollBound) return;
+  _msgScrollBound = true;
+  area.addEventListener('scroll', () => {
+    //  맨 위에서 300px 안쪽까지 올라오면 미리 가져온다 — 바닥에 닿은 뒤에
+    //  가져오면 사람이 멈춰 선 것을 보게 됩니다.
+    if (area.scrollTop < 300 && olderMaybe && !olderBusy) loadOlderMessages();
+  }, { passive: true });
+}
+
 //  맨 위 띠 — 더 있으면 단추, 없으면 '맨 처음이에요'
 function olderBarHtml() {
   return `<div id="msg-older-bar" style="display:flex;justify-content:center;padding:10px 0 4px">
@@ -6465,6 +6506,7 @@ function renderMessages(msgs, readMap={}) {
   });
 
   area.innerHTML = html;
+  msgScrollWatch(area);     // 위로 올리면 저절로 이전 글을 불러온다
   // 열자마자 최신 메시지(맨 아래)로 — 이미지가 늦게 로드돼 높이가 늘어나도 다시 바닥으로
   const toBottom = () => { area.scrollTop = area.scrollHeight; };
   toBottom();
@@ -6476,9 +6518,70 @@ function renderMessages(msgs, readMap={}) {
   area.onmouseout = null;
 }
 
+//  📥 놓친 글을 메꿉니다 — 화면에 있는 **맨 마지막 글 뒤로** 온 것을 받아 붙입니다.
+//
+//    선교사님: 「채팅은 보내면 바로바로 보여져야하잖아. 근데 가끔 보내면
+//               새로고침 해야 보인다고 하네」
+//
+//    까닭을 찾았습니다. 글을 보낼 때 이렇게 되어 있었습니다 —
+//        const { data: ins } = await sb.from('messages').insert(...).select().single();
+//        if (ins) appendMessage(ins);          ← ins 가 없으면 **아무것도 안 함**
+//    글은 서버에 **저장되었는데** 그 답(ins)이 오는 길에 끊기면, 화면에는
+//    안 그려지고 잘못됐다는 말도 안 나옵니다. 새로고침하면 그제야 보입니다.
+//    휴대폰에서 지하철·엘리베이터처럼 회선이 한 번 끊기면 그렇게 됩니다.
+//    「가끔」인 까닭입니다.
+//
+//    ⚠️ 글을 지레 그려 놓지는 않았습니다(아직 저장 안 된 것을 보여 주면
+//       안 간 글을 간 줄 알게 됩니다). 대신 **정말 저장됐는지 물어보고**
+//       저장돼 있으면 그려 주고, 아니면 글을 돌려 드립니다.
+//
+//    실시간 소켓이 끊겼다 붙을 때도 부릅니다 — 그 사이에 남이 보낸 글도
+//    같이 메꿔집니다.
+let _syncBusy = false;
+async function syncNewMessages() {
+  if (!currentChannel || _syncBusy) return 0;
+  const id = currentChannel.id;
+  const area = document.getElementById('msg-area');
+  if (!area) return 0;
+  //  화면에 있는 글 가운데 가장 늦은 시각
+  let newest = '';
+  area.querySelectorAll('.msg-row[data-id]').forEach(el => {
+    const m = _msgById[el.dataset.id];
+    if (m && m.created_at && m.created_at > newest) newest = m.created_at;
+  });
+  if (!newest) return 0;
+  _syncBusy = true;
+  try {
+    //  ⚠️ gt 가 아니라 gte 입니다. 같은 시각에 두 글이 들어오면 gt 는 하나를
+    //     놓칩니다. gte 로 겹쳐 받고, 겹친 것은 id 로 걸러 냅니다.
+    const { data } = await sb.from('messages').select('*')
+      .eq('channel_id', id)
+      .gte('created_at', newest)
+      .order('created_at', { ascending: true })
+      .limit(MSG_PAGE);
+    if (!currentChannel || currentChannel.id !== id) return 0;
+    let added = 0;
+    (data || []).forEach(m => {
+      if (area.querySelector(`.msg-row[data-id="${m.id}"]`)) return;   // 이미 있다
+      appendMessage({ ...m, reactions: [] }, {});
+      added++;
+    });
+    if (added) markAllRead(data || []).catch(() => {});
+    return added;
+  } catch (_) {
+    return 0;
+  } finally {
+    _syncBusy = false;
+  }
+}
+
 function appendMessage(m, readMap={}) {
   const area = document.getElementById('msg-area');
-  if (document.querySelector(`[data-id="${m.id}"]`)) return;
+  if (!area) return;
+  //  ⚠️ 채팅칸 **안**에서만 찾습니다. 전에는 문서 전체에서 찾았습니다 —
+  //     다른 자리(공지·검색 미리보기 등)에 같은 id 가 붙어 있으면 글이
+  //     소리 없이 사라졌습니다.
+  if (area.querySelector(`[data-id="${m.id}"]`)) return;
 
   // 빈 채팅창이면 날짜 구분선 추가
   if (area.querySelector('.msg-empty')) {
@@ -8637,7 +8740,13 @@ async function sendRichMessage() {
     delete row.mentions;
     ({ data: ins, error } = await sb.from('messages').insert(row).select().single());
   }
-  if (error || !ins) { showUploadToast(t('보내지 못했어요','Could not send')); return; }
+  if (error || !ins) {
+    //  답이 안 왔어도 들어가 있을 수 있다 — 물어보고 들어가 있으면 그려 준다
+    const added = await syncNewMessages();
+    if (added) { if (replyingTo) cancelReply(); closeRichCompose(); }
+    else showUploadToast(t('보내지 못했어요','Could not send'));
+    return;
+  }
 
   if (replyingTo) cancelReply();
   closeRichCompose();
@@ -9511,12 +9620,14 @@ async function sendMsg() {
         text: JSON.stringify({ type: 'file', ...metas[0] }), kind: 'file',
       }).select().single();
       if (insF) { appendMessage({ ...insF, reactions: [] }, {}); pushNotifySent(insF.id); }
+      else await syncNewMessages();   // 답이 안 와도 들어가 있을 수 있다
     } else if (metas.length > 1) {
       const { data: insF } = await sb.from('messages').insert({
         channel_id: currentChannel.id, sender_id: ME.id, sender_name: ME.name,
         text: JSON.stringify({ type: 'files', items: metas }), kind: 'file',
       }).select().single();
       if (insF) { appendMessage({ ...insF, reactions: [] }, {}); pushNotifySent(insF.id); }
+      else await syncNewMessages();   // 답이 안 와도 들어가 있을 수 있다
     }
     showUploadToast('업로드 완료! ✅');
   }
@@ -9545,6 +9656,22 @@ async function sendMsg() {
       ({ data: ins } = await sb.from('messages').insert(msgData).select().single());
     }
     if (ins) { appendMessage({ ...ins, reactions: [] }, {}); pushNotifySent(ins.id); }  // 내 화면에 즉시 표시 (realtime 중복은 id로 무시)
+    else {
+      //  ⚠️ 여기가 「보냈는데 안 보여요」 의 자리였습니다. 전에는 이 else 가
+      //     없어서, 답이 안 오면 화면에도 안 그려지고 잘못됐다는 말도
+      //     안 나왔습니다. 글은 서버에 들어가 있을 수 있습니다.
+      //     그러니 **정말 들어갔는지 물어봅니다.**
+      const added = await syncNewMessages();
+      if (!added) {
+        //  정말 못 보냈습니다. 쓰신 글을 돌려 드립니다 — 다시 타이핑하지
+        //  않으시도록. (저절로 다시 보내지는 않습니다. 두 번 가면 안 됩니다)
+        inp.value = text;
+        inp.style.height = 'auto';
+        updateSendBtn();
+        showUploadToast(t('보내지 못한 것 같아요 — 글은 그대로 두었습니다',
+                          'It may not have been sent — your text is still here'));
+      }
+    }
   } else {
     inp.value = '';
     inp.style.height = 'auto';
