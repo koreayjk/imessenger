@@ -242,7 +242,7 @@ begin
 
   v_label := case v_rule.freq
     when 'weekly'  then to_char(p_period, 'MM/DD') || ' 주'
-    when 'monthly' then to_char(p_period, 'YYYY년 MM월')
+    when 'monthly' then to_char(p_period, 'YYYY"년" MM"월"')
     else to_char(p_period, 'YYYY-MM-DD') end;
 
   perform set_config('app.report_rpc', '1', true);
