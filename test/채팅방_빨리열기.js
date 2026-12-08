@@ -1,0 +1,123 @@
+//  ⚡ 채팅방 바꾸기 — 서버를 몇 번 '차례로' 다녀오는가
+//
+//  선교사님: 「채팅창에서 다른 채팅창을 누르면 한참있다가 바뀌어
+//             왜케 느리지 체크해줘」
+//
+//  운영 서버에 붙여 재 봤습니다. **글이 8개뿐인 빈 방인데도 704ms** 였습니다.
+//  서버 일 자체는 10~30ms 인데, 한 번 다녀오는 데 80~150ms 가 듭니다.
+//  그걸 **다섯 번 차례로** 하고 있었습니다 —
+//      공지배너 → 메시지 → 리액션 → 읽음표시 → 읽음쓰기 → 그제서야 그리기
+//
+//  고친 뒤 같은 방 214ms (3.3배), 다른 방 402ms → 182ms.
+//  차례로 다녀오는 단계가 5 → 2 로 줄었습니다.
+//
+//  ⚠️ 이 시험이 지키는 것은 **'차례로 기다리는 것'을 다시 늘리지 않는 것**
+//     입니다. 밀리초를 재면 기계가 바쁠 때마다 들쭉날쭉해서 못 믿습니다.
+//     그래서 '몇 번 차례로 기다리는가' 를 셉니다 — 그게 곧 시간입니다.
+//
+//  재는 것:
+//   ① 방을 열 때 질의를 한꺼번에 보낸다 (차례로 기다리는 단계가 2 이하)
+//   ② 공지 배너를 기다리지 않는다
+//   ③ 리액션·읽음표시·투표를 한꺼번에 보낸다
+//   ④ 읽음 쓰기는 **그린 뒤에** 한다 — 그래도 꼭 한다
+//   ⑤ 그려지는 것은 전과 똑같다 (빨라지느라 빠뜨리면 안 된다)
+const { launch, openApp, ok, done } = require('./_harness');
+const fs = require('fs');
+
+(async () => {
+const b = await launch();
+
+// ── ①②③ 코드 모양 ────────────────────────────────────────
+console.log('\n① 차례로 기다리는 단계 세기');
+{
+  const src = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const i = src.indexOf('async function openChannel');
+  const j = src.indexOf('// 리액션 새로고침', i);
+  const body = src.slice(i, j);
+  //  주석 줄은 뺀다 — 주석에 적힌 await 는 기다리지 않는다
+  const code = body.split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l)).join('\n');
+  const awaits = (code.match(/await /g) || []).length;
+  //  실시간 구독 안쪽(payload 처리)의 await 둘은 방을 열 때 도는 것이 아니다
+  const inSub = (code.split('.subscribe()')[0].length < code.length)
+    ? ((code.slice(code.indexOf('realtimeSub = sb.channel')).match(/await /g) || []).length) : 0;
+  const blocking = awaits - inSub;
+  ok(blocking <= 3, `방을 열 때 기다리는 곳이 ${blocking}군데 (전에는 5단계였다)`, blocking);
+
+  console.log('\n② 공지 배너를 기다리지 않는다');
+  ok(!/await sb\.from\('channels'\)\s*\.select\('announce_text/.test(code.replace(/\s+/g,' ')),
+     '공지 배너를 await 로 기다리지 않는다');
+  ok(/annP\.then\(/.test(code), '배너는 와서 고친다 (먼저 아는 값으로 그려 둔다)');
+  ok(/const annP\s*=\s*sb\.from\('channels'\)/.test(code), '배너 질의를 맨 위에서 같이 보낸다');
+
+  console.log('\n③ 리액션·읽음표시·투표를 한꺼번에');
+  ok(/const \[reactRes, readRes, pvRes\] = await Promise\.all\(\[/.test(code),
+     '세 가지를 Promise.all 로 함께 보낸다');
+  ok(!/await sb\.from\('message_reactions'\)/.test(code),
+     '리액션을 혼자 기다리지 않는다');
+  ok(!/await sb\.from\('message_reads'\)\s*\.select/.test(code.replace(/\s+/g,' ')),
+     '읽음표시를 혼자 기다리지 않는다');
+
+  console.log('\n④ 읽음 쓰기는 그린 뒤에');
+  const iRender = code.indexOf('renderMessages(msgsWithReactions');
+  const iMark   = code.indexOf('markAllRead(msgs');
+  ok(iRender > 0 && iMark > iRender,
+     '읽음 쓰기가 그리기 **뒤**에 온다 ← 앞에 있으면 그만큼 늦게 보인다',
+     'render@' + iRender + ' markAllRead@' + iMark);
+  ok(!/await markAllRead/.test(code), '읽음 쓰기를 기다리지 않는다');
+  ok(/markAllRead\(msgs\|\|\[\]\)\.catch\(/.test(code),
+     '그래도 **꼭 보낸다** (안 보내면 안읽음 숫자가 안 줄어든다)');
+  ok(/맨 위에서 이미 보내 둔 것/.test(body) || /한꺼번에/.test(body),
+     '왜 이렇게 했는지 적어 두었다');
+}
+
+// ── ⑤ 그려지는 것은 전과 같다 ──────────────────────────────
+console.log('\n⑤ 빨라지느라 빠뜨린 것은 없는가');
+{
+  const pg = await openApp(b, { as:'teacher' });
+  const r = await pg.evaluate(async () => {
+    const ch = channels[0];
+    //  글 세 개 · 리액션 하나 · 읽음표시 하나 · 공지 한 줄
+    window.__DB.messages = [
+      { id:'m1', channel_id:ch.id, sender_id:'other', sender_name:'홍길동', text:'첫 글',
+        created_at:'2026-12-01T01:00:00Z' },
+      { id:'m2', channel_id:ch.id, sender_id:'me', sender_name:'김선생', text:'둘째 글',
+        created_at:'2026-12-01T02:00:00Z' },
+      { id:'m3', channel_id:ch.id, sender_id:'other', sender_name:'홍길동', text:'셋째 글',
+        created_at:'2026-12-01T03:00:00Z' },
+    ];
+    window.__DB.message_reactions = [{ id:'r1', message_id:'m2', member_id:'other', emoji:'👍' }];
+    window.__DB.message_reads = [{ id:'rd1', message_id:'m2', member_id:'other' }];
+    window.__DB.channel_members = [{ channel_id:ch.id, member_id:'me' },
+                                   { channel_id:ch.id, member_id:'other' }];
+    const row = window.__DB.channels.find(c => c.id === ch.id);
+    if (row) row.announce_text = '공지입니다';
+    window.__ins = []; window.__upd = [];
+
+    setMode('chat');
+    await openChannel(ch.id);
+    await new Promise(r => setTimeout(r, 600));
+
+    const box = document.getElementById('messages') || document.body;
+    const txt = box.innerText;
+    const writes = (window.__ins||[]).concat(window.__upd||[]);
+    return {
+      rows: document.querySelectorAll('.msg-row').length,
+      txt,
+      reaction: /👍/.test(document.body.innerText),
+      announce: /공지입니다/.test(document.body.innerText),
+      name: (document.getElementById('ch-name')||{}).textContent || '',
+      readWrites: writes.filter(w => w.t === 'message_reads').length,
+    };
+  });
+  ok(r.rows === 3, '글 세 개가 다 그려진다', r.rows);
+  ok(/첫 글/.test(r.txt) && /셋째 글/.test(r.txt), '글 내용이 나온다');
+  ok(r.reaction, '리액션도 같이 그려진다 (같이 보내도 빠지지 않는다)');
+  ok(r.announce, '공지 배너도 나온다 (기다리지 않아도)');
+  ok(!!r.name.trim(), '방 이름이 머리글에 적힌다', r.name);
+  ok(r.readWrites >= 1, '읽음 표시가 **써진다** (그린 뒤라도 꼭 쓴다)', r.readWrites + '번');
+  await pg.close();
+}
+
+await b.close();
+done();
+})();

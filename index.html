@@ -5995,8 +5995,26 @@ async function openChannel(id) {
   currentChannel = channels.find(c=>c.id===id);
   if (!currentChannel) return;
   if (leaving && leaving.id !== id) sweepEmptyDm(leaving);
-  //  🌐 방이면 다른 공동체 사람의 이름을 먼저 채운다 (멤버 목록·사진·카드)
-  await loadCrossChannelMembers(currentChannel);
+
+  // ⚡ 방을 바꾸는 데 걸리는 시간
+  //
+  //    재 봤습니다 — 글이 8개뿐인 빈 방인데도 **681ms** 였습니다.
+  //    서버를 **다섯 번 차례로** 다녀오고 있었기 때문입니다 —
+  //      공지 배너 → 메시지 → 리액션 → 읽음표시 → 읽음쓰기 → 그제서야 그리기
+  //    서버 일 자체는 10~30ms 인데 한 번 다녀오는 데 80~150ms 가 듭니다.
+  //    **횟수가 곧 시간입니다.** 그래서 —
+  //      · 서로 기다릴 까닭이 없는 것은 한꺼번에 보냅니다
+  //      · 읽음 쓰기(markAllRead)는 **그린 뒤로** 미룹니다. 사람이 기다릴
+  //        일이 아닙니다
+  //    ⚠️ 여기서 await 를 하나 더 넣으면 그만큼 그대로 느려집니다.
+  //       새 질의를 더할 때는 이 묶음에 같이 태우세요.
+  const crossP = loadCrossChannelMembers(currentChannel);
+  const msgsP  = sb.from('messages').select('*')
+                   .eq('channel_id', id).order('created_at', {ascending:false}).limit(MSG_PAGE);
+  const annP   = sb.from('channels')
+                   .select('announce_text,announce_name,announce_msg_id,announce_by,announce_at')
+                   .eq('id', id).single();
+
   setupReactionInteractions();
 
   sessionStorage.setItem('last_channel_id', id);
@@ -6020,13 +6038,18 @@ async function openChannel(id) {
   // 여기서는 감추고, renderMembers() 끝에서 켠다.
   try { const _cb = document.getElementById('call-btn'); if (_cb) _cb.style.display = 'none'; } catch (_) {}
 
-  // 공지글(고정) 배너 — 최신값 반영 후 렌더
+  // 공지글(고정) 배너
+  //  ⚠️ 전에는 이걸 **기다린 뒤에** 다음으로 갔습니다. 배너 한 줄 때문에
+  //     글이 145ms 늦게 보였습니다. 이제 이미 아는 값으로 먼저 그리고,
+  //     새 값이 오면 그때 고칩니다.
   _announceExpanded = false;
-  try {
-    const { data: chRow } = await sb.from('channels').select('announce_text,announce_name,announce_msg_id,announce_by,announce_at').eq('id', id).single();
-    if (chRow) { Object.assign(currentChannel, chRow); const ci = channels.find(c=>c.id===id); if (ci) Object.assign(ci, chRow); }
-  } catch(e) {}
   renderAnnouncement();
+  annP.then(({ data: chRow }) => {
+    if (!chRow || !currentChannel || currentChannel.id !== id) return;
+    Object.assign(currentChannel, chRow);
+    const ci = channels.find(c=>c.id===id); if (ci) Object.assign(ci, chRow);
+    renderAnnouncement();
+  }, () => {});
   // 지난 공지는 화면을 붙잡지 않게 뒤따라 읽는다
   _noticeHist = []; _noticeHistOpen = false;
   loadChannelNotices(id).then(() => {
@@ -6044,55 +6067,56 @@ async function openChannel(id) {
   updateUnreadBadges();
   markChannelRead(id);
 
-  // 메시지 로드 — 최신 200개를 가져와 오래된→최신 순으로 표시
+  // 메시지 — 맨 위에서 이미 보내 둔 것을 여기서 받는다 (최신 200개)
   //  더 옛날 글은 맨 위 [이전 글 더 보기] 로 한 묶음씩 가져온다.
   //  처음부터 다 가져오면 글이 많은 방은 열리는 데만 한참 걸린다.
-  const { data: msgsDesc } = await sb.from('messages').select('*')
-    .eq('channel_id', id).order('created_at', {ascending:false}).limit(MSG_PAGE);
+  const { data: msgsDesc } = await msgsP;
+  //  🌐 방이면 다른 공동체 사람 이름이 채워진 뒤에 그려야 한다
+  try { await crossP; } catch (_) {}
   const msgs = (msgsDesc || []).slice().reverse();
   //  한 묶음을 꽉 채워 왔으면 더 있을 수 있다
   olderMaybe = (msgsDesc || []).length >= MSG_PAGE;
   oldestAt = msgs.length ? msgs[0].created_at : null;
   olderBusy = false;
 
-  // 리액션 로드
+  // 리액션 · 읽음표시 · 투표 — **한꺼번에** 보낸다.
+  //  ⚠️ 전에는 차례로 기다렸습니다 (리액션 받고 → 읽음표시 받고 → 투표).
+  //     서로 기다릴 까닭이 없습니다. 모두 msgIds 하나만 있으면 됩니다.
+  //     차례로 하면 왕복 세 번, 같이 하면 한 번입니다.
   const msgIds = (msgs||[]).map(m=>m.id);
-  let reactionsMap = {};
-  if (msgIds.length) {
-    const { data: reactions } = await sb.from('message_reactions').select('*').in('message_id', msgIds);
-    (reactions||[]).forEach(r => {
-      if (!reactionsMap[r.message_id]) reactionsMap[r.message_id] = [];
-      reactionsMap[r.message_id].push(r);
-    });
-  }
+  pollVotesByMsg = {}; pollMsgCache = {}; pollOptsByMsg = {};
+  const pollIds = (msgs||[]).filter(m => m.kind === 'poll').map(m => m.id);
+
+  const [reactRes, readRes, pvRes] = await Promise.all([
+    msgIds.length ? sb.from('message_reactions').select('*').in('message_id', msgIds)
+                  : Promise.resolve({ data: [] }),
+    msgIds.length ? sb.from('message_reads').select('message_id, member_id').in('message_id', msgIds)
+                  : Promise.resolve({ data: [] }),
+    pollIds.length ? sb.from('poll_votes').select('*').in('message_id', pollIds)
+                   : Promise.resolve({ data: [] }),
+    pollIds.length ? loadPollOptions(pollIds) : Promise.resolve(null),
+  ]);
+
+  const reactionsMap = {};
+  (reactRes.data||[]).forEach(r => {
+    (reactionsMap[r.message_id] = reactionsMap[r.message_id] || []).push(r);
+  });
   const msgsWithReactions = (msgs||[]).map(m => ({ ...m, reactions: reactionsMap[m.id]||[] }));
 
-  // 이 채널의 읽음 데이터 로드
-  let readMap = {};
-  if (msgIds.length) {
-    const { data: reads } = await sb.from('message_reads').select('message_id, member_id')
-      .in('message_id', msgIds);
-    (reads||[]).forEach(r => {
-      if (!readMap[r.message_id]) readMap[r.message_id] = new Set();
-      readMap[r.message_id].add(r.member_id);
-    });
-  }
+  const readMap = {};
+  (readRes.data||[]).forEach(r => {
+    (readMap[r.message_id] = readMap[r.message_id] || new Set()).add(r.member_id);
+  });
 
-  // 투표(poll) 표 로드
-  pollVotesByMsg = {}; pollMsgCache = {};
-  const pollIds = (msgs||[]).filter(m => m.kind === 'poll').map(m => m.id);
-  pollOptsByMsg = {};
-  if (pollIds.length) {
-    const [pvRes] = await Promise.all([
-      sb.from('poll_votes').select('*').in('message_id', pollIds),
-      loadPollOptions(pollIds),
-    ]);
-    const pv = pvRes.data;
-    (pv||[]).forEach(v => { (pollVotesByMsg[v.message_id] = pollVotesByMsg[v.message_id] || []).push(v); });
-  }
+  (pvRes.data||[]).forEach(v => {
+    (pollVotesByMsg[v.message_id] = pollVotesByMsg[v.message_id] || []).push(v);
+  });
 
-  await markAllRead(msgs||[]);
   renderMessages(msgsWithReactions, readMap);
+
+  //  ⚠️ 읽음 쓰기는 **그린 뒤에** 합니다. 사람이 기다릴 일이 아닙니다 —
+  //     전에는 이걸 기다리느라 글이 110ms 늦게 보였습니다.
+  markAllRead(msgs||[]).catch(() => {});
 
   // 실시간 구독
   if (realtimeSub) sb.removeChannel(realtimeSub);
