@@ -22595,6 +22595,7 @@ async function loadImNotes() {
       .order('sort', { ascending: true }).order('created_at', { ascending: true });
     imTpls = te ? [] : (tp || []);
   } catch (e) { imTpls = []; }
+  await imLoadRules();
 }
 let imNoteLoadErr = null;
 
@@ -22697,6 +22698,7 @@ function imSideHtml() {
         + rbooks.map(b => { const tp = imBookTpl(b);
             return row(imNoteScope === 'report' && imNoteBook === b, tp && tp.icon || '📋', escHtml(b), rCount[b] || 0, `imPickReportBook('${escAttr(b)}')`); }).join('')
       : '')
+    + imReportSideHtml(row, head)
     + head(t('노트북','Notebooks'))
     + row(!imNoteBook, '📚', t('전체','All'), scoped.length, 'imPickBook(null)')
     + books.map(b => row(imNoteBook === b, '📓', escHtml(b), bookCount[b], `imPickBook('${escAttr(b)}')`)).join('')
@@ -22895,6 +22897,241 @@ async function imAdminIds() {
   } catch (e) {}
   return [];
 }
+// ══════════════════════════════════════════
+// 보고 체계 — 관리자가 규칙(양식·작성자·주기·받는 사람)을 정하고, 지정된 사람이 「보고 올리기」
+//  (db/보고체계_DB설치.sql 이 없으면 조용히 꺼져 있습니다)
+// ══════════════════════════════════════════
+let imRules = [];
+async function imLoadRules() {
+  try {
+    const { data, error } = await sb.from('report_rules').select('*').order('created_at', { ascending: true });
+    imRules = error ? [] : (data || []);
+  } catch (e) { imRules = []; }
+}
+function imCanAdminReports() { return isCommunityAdmin() || isViceAdmin() || isSuperAdmin(); }
+function imIsAssignee(r) { return !!ME && (((r.assignee_members || []).includes(ME.id)) || ((r.assignee_roles || []).includes(ME.community_role))); }
+function imIsRecipient(r) { return !!ME && (r.recipients || []).includes(ME.id); }
+const IM_ROLE_KO = { community_admin:'관리자', vice_admin:'부총관리자', admin_officer:'행정', teacher:'교사', staff:'스태프', student:'학생', parent:'학부모' };
+const IM_WD_KO = ['', '월', '화', '수', '목', '금', '토', '일'];
+function imRuleToday(r) {
+  try { return new Date().toLocaleDateString('en-CA', { timeZone: r.tz || 'America/Chicago' }); }
+  catch (e) { return imLocalDay(); }
+}
+// 이 규칙의 현재 기간 기준 날짜 (매일=오늘, 매주=그 주 월요일, 매달=1일, 한 번=그 날)
+function imRuleAnchor(r) {
+  const today = imRuleToday(r);
+  const d = new Date(today + 'T00:00:00Z');
+  const f = (x) => x.toISOString().slice(0, 10);
+  if (r.freq === 'weekly') { const w = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() - (w - 1)); return f(d); }
+  if (r.freq === 'monthly') { d.setUTCDate(1); return f(d); }
+  if (r.freq === 'once') return r.once_date || today;
+  return today;
+}
+function imRuleWhen(r) {
+  const tm = String(r.due_time || '21:30').slice(0, 5);
+  if (r.freq === 'daily') return t('매일 ','Daily ') + tm;
+  if (r.freq === 'weekly') return t('매주 ' + IM_WD_KO[r.weekday] + '요일 ' + tm, 'Weekly · ' + tm);
+  if (r.freq === 'monthly') return t('매달 ' + r.day_of_month + '일 ' + tm, 'Monthly · ' + tm);
+  return (r.once_date || '') + ' ' + tm;
+}
+function imMyReportNote(r) {
+  const a = imRuleAnchor(r);
+  return imNotes.find(n => n.rule_id === r.id && n.period_key === a && imNoteIsMine(n)) || null;
+}
+// 보고 노트의 상태 글자: 제출됨 / 수정됨 / 지각
+function imReportBadge(n) {
+  if (!n || !n.rule_id) return '';
+  if (n.report_status !== 'submitted') {
+    const late = n.due_at && new Date(n.due_at) < new Date();
+    return late ? { txt: t('작성 중 · 마감 지남','Draft · overdue'), c: '#b91c1c' } : { txt: t('작성 중','Draft'), c: '#a16207' };
+  }
+  const sub = new Date(n.submitted_at).getTime();
+  const late = n.due_at && sub > new Date(n.due_at).getTime();
+  const edited = n.updated_at && new Date(n.updated_at).getTime() > sub + 120000;
+  return { txt: t('제출됨','Submitted') + (late ? ' · ' + t('지각','late') : '') + (edited ? ' · ' + t('수정됨','edited') : ''), c: late ? '#b45309' : '#15803d' };
+}
+function imReportSideHtml(row, head) {
+  if (!imRules.length) return '';
+  const act = imRules.filter(r => r.active);
+  const mine = act.filter(imIsAssignee);
+  const inbox = act.filter(r => imIsRecipient(r) || imCanAdminReports());
+  let h = '';
+  if (mine.length) {
+    h += head(t('내가 올릴 보고','My reports')) + mine.map(r => {
+      const n = imMyReportNote(r), b = n && imReportBadge(n);
+      const lab = escHtml(r.title) + ` <span style="font-weight:600;color:${b ? b.c : '#b91c1c'};font-size:10.5px">${b ? escHtml(b.txt) : t('미작성','Not started')}</span>`;
+      return row(!!(imNoteCur && n && imNoteCur.id === n.id), '📤', lab, null, `imOpenReport('${r.id}')`);
+    }).join('');
+  }
+  if (inbox.length) {
+    h += head(t('받은 보고 현황','Report status')) + inbox.map(r => row(false, '📥', escHtml(r.title), null, `imOpenOverview('${r.id}')`)).join('');
+  }
+  if (imCanAdminReports()) h += row(false, '⚙️', t('보고 설정','Report settings'), null, 'imOpenReportAdmin()');
+  return h;
+}
+async function imOpenReport(ruleId) {
+  const r = imRules.find(x => x.id === ruleId); if (!r || imNoteBusy) return;
+  const have = imMyReportNote(r);
+  if (have) { imNoteCur = have; imPreviewOn = false; renderNotePage(); return; }
+  imNoteBusy = true;
+  const { data, error } = await sb.rpc('report_start', { p_rule: ruleId, p_period: imRuleAnchor(r) });
+  imNoteBusy = false;
+  if (error) { imToast(t('보고를 시작하지 못했어요: ','Could not start: ') + (error.message || '')); return; }
+  const n = Array.isArray(data) ? data[0] : data;
+  if (n && n.format !== 'html') { n.body = imTextToHtml(n.body || ''); n.format = 'html'; }
+  imNotes = imNotes.filter(x => x.id !== n.id); imNotes.unshift(n);
+  imNoteCur = n; imPreviewOn = false; renderNotePage();
+}
+async function imSubmitReport() {
+  const n = imNoteCur; if (!n || !n.rule_id || !imNoteIsMine(n)) return;
+  if (imNoteSaveT) { clearTimeout(imNoteSaveT); imNoteSaveT = null; }
+  imSyncFromForm(); await imSaveNote(true);
+  const first = n.report_status !== 'submitted';
+  if (first && !confirm(t('이 보고를 올릴까요? 올린 뒤에도 고칠 수 있어요(수정됨으로 표시).','Submit this report? You can still edit it afterwards (marked as edited).'))) return;
+  const { data, error } = await sb.rpc('report_submit', { p_note: n.id });
+  if (error) { imToast(t('올리지 못했어요: ','Submit failed: ') + (error.message || '')); return; }
+  const u = Array.isArray(data) ? data[0] : data;
+  if (u) { n.report_status = u.report_status; n.submitted_at = u.submitted_at; n.updated_at = u.updated_at; n.share_members = u.share_members; }
+  renderNotePage(); imToast(first ? t('보고를 올렸어요','Report submitted') : t('다시 올렸어요','Re-submitted'));
+}
+// 편집기 위쪽 보고 띠
+function imReportBarHtml(n) {
+  if (!n || !n.rule_id) return '';
+  const r = imRules.find(x => x.id === n.rule_id), b = imReportBadge(n), mine = imNoteIsMine(n);
+  const sub = n.report_status === 'submitted';
+  return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;border-radius:12px;background:var(--asoft);border:1.5px solid var(--border)">
+    <span style="font:800 12.5px var(--font);color:var(--ink)">📤 ${escHtml(r ? r.title : t('보고','Report'))}</span>
+    <span style="font:700 11.5px var(--font);color:${b.c}">${escHtml(b.txt)}</span>
+    <span style="font:500 11.5px var(--font);color:var(--ink3)">${n.due_at ? t('마감 ','Due ') + escHtml(new Date(n.due_at).toLocaleString([], { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' })) : ''}</span>
+    <span style="flex:1"></span>
+    ${mine ? `<button onclick="imSubmitReport()" style="height:32px;padding:0 14px;border:0;background:#1d3a5f;color:#fff;border-radius:9px;cursor:pointer;font:700 12.5px var(--font)">${sub ? t('다시 올리기','Re-submit') : '📤 ' + t('보고 올리기','Submit')}</button>` : ''}
+  </div>`;
+}
+// ── 현황 (관리자·받는 사람) ──
+async function imOpenOverview(ruleId) {
+  const r = imRules.find(x => x.id === ruleId); if (!r) return;
+  const anchor = imRuleAnchor(r);
+  const { data, error } = await sb.rpc('report_overview', { p_rule: ruleId, p_period: anchor });
+  const rows = error ? [] : (data || []);
+  imModal('im-ov-modal', `<div style="font:800 16px var(--font);margin-bottom:4px">📥 ${escHtml(r.title)}</div>
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:12px">${escHtml(imRuleWhen(r))} · ${escHtml(anchor)}</div>
+    ${error ? `<div style="color:var(--rose);font-size:13px">${escHtml(error.message || '')}</div>` : ''}
+    ${rows.map(x => {
+      const b = x.note_id ? imReportBadge({ rule_id: 1, report_status: x.report_status, submitted_at: x.submitted_at, updated_at: x.updated_at, due_at: x.due_at }) : { txt: new Date(x.due_at) < new Date() ? t('미제출 · 마감 지남','Missing · overdue') : t('아직','Not yet'), c: new Date(x.due_at) < new Date() ? '#b91c1c' : 'var(--ink3)' };
+      const open = x.note_id && imNotes.find(nn => nn.id === x.note_id);
+      return `<div ${open ? `onclick="imCloseModal('im-ov-modal');imNoteCur=imNotes.find(z=>z.id==='${x.note_id}');renderNotePage()"` : ''} style="display:flex;gap:8px;padding:9px 4px;border-bottom:1px solid var(--border);${open ? 'cursor:pointer' : ''}">
+        <span style="flex:1;font:600 13px var(--font)">${escHtml(x.member_name || '')}</span>
+        <span style="font:700 12px var(--font);color:${b.c}">${escHtml(b.txt)}</span></div>`;
+    }).join('') || `<div style="font-size:13px;color:var(--ink3)">${t('작성자가 없어요','No assignees')}</div>`}
+    <div style="text-align:right;margin-top:14px"><button onclick="imCloseModal('im-ov-modal')" style="${IM_BTN}">${t('닫기','Close')}</button></div>`);
+}
+const IM_BTN = 'height:34px;padding:0 16px;border:1.5px solid var(--border);background:var(--surface);border-radius:9px;cursor:pointer;font:600 12.5px var(--font);color:var(--ink2)';
+function imModal(id, inner) {
+  document.getElementById(id)?.remove();
+  const m = document.createElement('div'); m.id = id;
+  m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = `<div style="background:var(--surface);border-radius:16px;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto">${inner}</div>`;
+  document.body.appendChild(m);
+}
+function imCloseModal(id) { document.getElementById(id)?.remove(); }
+
+// ── 관리자: 보고 설정 ──
+let imRuleDraft = null, imRuleMembers = [];
+async function imOpenReportAdmin() {
+  if (!imCanAdminReports()) return;
+  try {
+    const { data } = await sb.from('members').select('id,name,community_role,status').eq('community_id', CID()).order('name');
+    imRuleMembers = (data || []).filter(m => m.status !== 'removed' && m.status !== 'rejected');
+  } catch (_) { imRuleMembers = []; }
+  imRuleDraft = null; renderReportAdmin();
+}
+function imNewRule() {
+  imRuleDraft = { id: null, title: '', template_id: '', assignee_members: [], assignee_roles: [], recipients: [], freq: 'weekly', weekday: 5, day_of_month: 1, once_date: '', due_time: '21:30', tz: 'America/Chicago', active: true };
+  renderReportAdmin();
+}
+function imEditRule(id) { const r = imRules.find(x => x.id === id); if (!r) return; imRuleDraft = JSON.parse(JSON.stringify(r)); imRuleDraft.once_date = r.once_date || ''; imRuleDraft.due_time = String(r.due_time || '21:30').slice(0, 5); imRuleDraft.template_id = r.template_id || ''; renderReportAdmin(); }
+function renderReportAdmin() {
+  const d = imRuleDraft;
+  if (!d) {
+    imModal('im-rep-modal', `<div style="font:800 16px var(--font);margin-bottom:12px">⚙️ ${t('보고 설정','Report settings')}</div>
+      ${imRules.map(r => `<div onclick="imEditRule('${r.id}')" style="display:flex;gap:8px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--border);cursor:pointer">
+        <span style="flex:1"><b style="font-size:13.5px">${escHtml(r.title)}</b><br><span style="font-size:11.5px;color:var(--ink3)">${escHtml(imRuleWhen(r))} · ${t('작성','By')} ${(r.assignee_members || []).length}${t('명','')}${(r.assignee_roles || []).length ? ' + ' + (r.assignee_roles).map(x => IM_ROLE_KO[x] || x).join('·') : ''} → ${(r.recipients || []).length}${t('명','')}</span></span>
+        <span style="font-size:11.5px;color:${r.active ? '#15803d' : 'var(--ink3)'}">${r.active ? 'ON' : 'OFF'}</span></div>`).join('') || `<div style="font-size:13px;color:var(--ink3);padding:8px 0">${t('아직 규칙이 없어요','No rules yet')}</div>`}
+      <div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px">
+        <button onclick="imNewRule()" style="${IM_BTN};background:#1d3a5f;color:#fff;border-color:#1d3a5f">＋ ${t('규칙 추가','Add rule')}</button>
+        <button onclick="imCloseModal('im-rep-modal')" style="${IM_BTN}">${t('닫기','Close')}</button></div>`);
+    return;
+  }
+  const inp = 'width:100%;height:36px;padding:0 10px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);font:600 13px var(--font);color:var(--ink)';
+  const lab = (s) => `<div style="font:700 11.5px var(--font);color:var(--ink3);margin:12px 0 5px">${s}</div>`;
+  const chk = (key, m) => `<label style="display:flex;gap:6px;align-items:center;padding:4px 2px;font-size:13px"><input type="checkbox" ${(d[key] || []).includes(m.id) ? 'checked' : ''} onchange="imRuleTog('${key}','${m.id}',this.checked)"> ${escHtml(m.name || '')} <span style="color:var(--ink3);font-size:11px">${escHtml(IM_ROLE_KO[m.community_role] || '')}</span></label>`;
+  const tpls = imTpls.filter(x => x.notebook || true);
+  imModal('im-rep-modal', `<div style="font:800 16px var(--font);margin-bottom:4px">${d.id ? t('규칙 고치기','Edit rule') : t('규칙 추가','New rule')}</div>
+    ${lab(t('보고 이름','Name'))}<input id="rr-title" value="${imAttr(d.title)}" placeholder="${imAttr(t('예) 주간 보고','e.g. Weekly report'))}" style="${inp}"/>
+    ${lab(t('양식 (보고 노트의 틀)','Form'))}<select id="rr-tpl" style="${inp}"><option value="">${t('빈 양식','Blank')}</option>${tpls.map(x => `<option value="${x.id}" ${d.template_id === x.id ? 'selected' : ''}>${escHtml((x.icon || '') + ' ' + x.name)}</option>`).join('')}</select>
+    <div style="margin-top:6px"><button onclick="imQuickTpl()" style="${IM_BTN};height:30px;font-size:12px">＋ ${t('새 양식 만들기','New form')}</button></div>
+    ${lab(t('주기','Frequency'))}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <select id="rr-freq" onchange="imRuleDraftSync();renderReportAdmin()" style="${inp};width:auto"><option value="daily" ${d.freq==='daily'?'selected':''}>${t('매일','Daily')}</option><option value="weekly" ${d.freq==='weekly'?'selected':''}>${t('매주','Weekly')}</option><option value="monthly" ${d.freq==='monthly'?'selected':''}>${t('매달','Monthly')}</option><option value="once" ${d.freq==='once'?'selected':''}>${t('한 번','Once')}</option></select>
+      ${d.freq === 'weekly' ? `<select id="rr-wd" style="${inp};width:auto">${[1,2,3,4,5,6,7].map(i => `<option value="${i}" ${d.weekday===i?'selected':''}>${IM_WD_KO[i]}${t('요일','')}</option>`).join('')}</select>` : ''}
+      ${d.freq === 'monthly' ? `<input id="rr-dom" type="number" min="1" max="31" value="${d.day_of_month}" style="${inp};width:80px"/>${t('일','')}` : ''}
+      ${d.freq === 'once' ? `<input id="rr-once" type="date" value="${imAttr(d.once_date)}" style="${inp};width:auto"/>` : ''}
+      <input id="rr-time" type="time" value="${imAttr(d.due_time)}" style="${inp};width:auto"/>
+    </div>
+    <div style="font-size:11px;color:var(--ink3);margin-top:4px">${t('마감 시각 기준: ','Time zone: ')}${escHtml(d.tz)}</div>
+    ${lab(t('작성자 — 직책으로','Writers by role'))}
+    <div style="display:flex;gap:10px;flex-wrap:wrap">${Object.keys(IM_ROLE_KO).filter(k => k !== 'student' && k !== 'parent').map(k => `<label style="font-size:13px"><input type="checkbox" ${(d.assignee_roles || []).includes(k) ? 'checked' : ''} onchange="imRuleTog('assignee_roles','${k}',this.checked)"> ${IM_ROLE_KO[k]}</label>`).join('')}</div>
+    ${lab(t('작성자 — 사람으로','Writers by person'))}<div style="max-height:150px;overflow:auto;border:1.5px solid var(--border);border-radius:9px;padding:4px 8px">${imRuleMembers.map(m => chk('assignee_members', m)).join('')}</div>
+    ${lab(t('받는 사람 (제출된 보고를 읽음)','Recipients'))}<div style="max-height:150px;overflow:auto;border:1.5px solid var(--border);border-radius:9px;padding:4px 8px">${imRuleMembers.map(m => chk('recipients', m)).join('')}</div>
+    <label style="display:block;margin-top:12px;font-size:13px"><input type="checkbox" id="rr-active" ${d.active ? 'checked' : ''}> ${t('사용 중 (끄면 작성자에게 안 보여요)','Active')}</label>
+    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:16px">
+      <span>${d.id ? `<button onclick="imDeleteRule()" style="${IM_BTN};color:var(--rose)">${t('삭제','Delete')}</button>` : ''}</span>
+      <span style="display:flex;gap:8px"><button onclick="imRuleDraft=null;renderReportAdmin()" style="${IM_BTN}">${t('취소','Cancel')}</button>
+      <button onclick="imSaveRule()" style="${IM_BTN};background:#1d3a5f;color:#fff;border-color:#1d3a5f">${t('저장','Save')}</button></span></div>`);
+}
+function imRuleTog(key, v, on) { const a = imRuleDraft[key] = imRuleDraft[key] || []; const i = a.indexOf(v); if (on && i < 0) a.push(v); if (!on && i >= 0) a.splice(i, 1); }
+function imRuleDraftSync() {
+  const d = imRuleDraft, g = (id) => document.getElementById(id);
+  if (g('rr-title')) d.title = g('rr-title').value;
+  if (g('rr-tpl')) d.template_id = g('rr-tpl').value;
+  if (g('rr-freq')) d.freq = g('rr-freq').value;
+  if (g('rr-wd')) d.weekday = +g('rr-wd').value;
+  if (g('rr-dom')) d.day_of_month = Math.min(31, Math.max(1, +g('rr-dom').value || 1));
+  if (g('rr-once')) d.once_date = g('rr-once').value;
+  if (g('rr-time')) d.due_time = g('rr-time').value || '21:30';
+  if (g('rr-active')) d.active = g('rr-active').checked;
+}
+async function imSaveRule() {
+  imRuleDraftSync(); const d = imRuleDraft;
+  if (!d.title.trim()) { imToast(t('보고 이름을 적어 주세요','Enter a name')); return; }
+  if (d.freq === 'once' && !d.once_date) { imToast(t('날짜를 골라 주세요','Pick a date')); return; }
+  if (!(d.assignee_members.length || d.assignee_roles.length)) { imToast(t('작성자를 한 명 이상 정해 주세요','Pick at least one writer')); return; }
+  const row = { community_id: CID(), title: d.title.trim(), template_id: d.template_id || null, assignee_members: d.assignee_members, assignee_roles: d.assignee_roles,
+    recipients: d.recipients, freq: d.freq, weekday: d.weekday, day_of_month: d.day_of_month, once_date: d.freq === 'once' ? d.once_date : null,
+    due_time: d.due_time, tz: d.tz, active: d.active, updated_at: new Date().toISOString() };
+  const q = d.id ? sb.from('report_rules').update(row).eq('id', d.id) : sb.from('report_rules').insert({ ...row, created_by: ME.id });
+  const { error } = await q;
+  if (error) { imToast(t('저장 실패: ','Save failed: ') + (error.message || '')); return; }
+  await imLoadRules(); imRuleDraft = null; renderReportAdmin(); renderNotePage(); imToast(t('저장했어요','Saved'));
+}
+async function imDeleteRule() {
+  const d = imRuleDraft; if (!d || !d.id) return;
+  if (!confirm(t('이 규칙을 삭제할까요? 이미 쓴 보고 노트는 남아요.','Delete this rule? Existing report notes stay.'))) return;
+  const { error } = await sb.from('report_rules').delete().eq('id', d.id);
+  if (error) { imToast(t('삭제 실패: ','Delete failed: ') + (error.message || '')); return; }
+  await imLoadRules(); imRuleDraft = null; renderReportAdmin(); renderNotePage();
+}
+async function imQuickTpl() {
+  imRuleDraftSync();
+  const name = prompt(t('양식 이름 (예: 주간 보고)','Form name'), imRuleDraft.title || ''); if (!name) return;
+  const body = prompt(t('양식 내용 — 항목을 줄바꿈 대신 / 로 나눠 적어 주세요 (예: 이번 주 한 일 / 어려운 점 / 다음 주 계획)','Form items separated by /'), '');
+  if (body == null) return;
+  const text = body.split('/').map(s => s.trim()).filter(Boolean).map(s => s + ':\n').join('\n');
+  const { data, error } = await sb.from('note_templates').insert({ community_id: CID(), user_id: ME.id, name: name.trim(), icon: '📋', body: text, tags: [], notebook: '보고', visibility: 'community' }).select().single();
+  if (error) { imToast(t('양식을 만들지 못했어요: ','Could not create: ') + (error.message || '')); return; }
+  imTpls.push(data); imRuleDraft.template_id = data.id; renderReportAdmin();
+}
+
 // ✍️ 오늘 기록 쓰기 — 오늘 이미 쓴 게 있으면 그걸 연다 (하루에 한 장)
 async function imWriteToday() {
   const tp = imBookTpl(imNoteBook);
@@ -23115,14 +23352,15 @@ function imNoteEditorHtml() {
       style="height:32px;padding:0 12px;border:1.5px solid var(--border);background:var(--surface);border-radius:9px;cursor:pointer;font:600 12px var(--font);color:var(--ink2)">🔗 ${t('링크 복사','Copy link')}</button>
     ${mine ? `
       <button onclick="imTogglePin()" title="${imAttr(t('맨 위에 고정','Pin to top'))}" style="height:32px;padding:0 11px;border:1.5px solid ${n.pinned?'#1d3a5f':'var(--border)'};background:${n.pinned?'#1d3a5f':'var(--surface)'};color:${n.pinned?'#fff':'var(--ink2)'};border-radius:9px;cursor:pointer;font:600 12px var(--font)">📌</button>
-      <button onclick="imOpenShare()" title="${t('공유 범위 정하기','Set who can see this')}" style="height:32px;padding:0 12px;border:1.5px solid ${n.visibility==='private'?'var(--border)':'var(--accent)'};background:var(--surface);border-radius:9px;cursor:pointer;font:600 12px var(--font);color:${n.visibility==='private'?'var(--ink2)':'var(--adeep)'}">${imShareLabel(n)}</button>
-      <button onclick="imDeleteNote()" style="height:32px;padding:0 12px;border:1.5px solid var(--border);background:var(--surface);border-radius:9px;cursor:pointer;font:600 12px var(--font);color:var(--rose)">${t('삭제','Delete')}</button>
+      ${n.rule_id ? '' : `<button onclick="imOpenShare()" title="${t('공유 범위 정하기','Set who can see this')}" style="height:32px;padding:0 12px;border:1.5px solid ${n.visibility==='private'?'var(--border)':'var(--accent)'};background:var(--surface);border-radius:9px;cursor:pointer;font:600 12px var(--font);color:${n.visibility==='private'?'var(--ink2)':'var(--adeep)'}">${imShareLabel(n)}</button>`}
+      ${(n.rule_id && n.report_status==='submitted') ? '' : `<button onclick="imDeleteNote()" style="height:32px;padding:0 12px;border:1.5px solid var(--border);background:var(--surface);border-radius:9px;cursor:pointer;font:600 12px var(--font);color:var(--rose)">${t('삭제','Delete')}</button>`}
     ` : `
       ${canAdminNoteVis(n) ? `<button onclick="imOpenAdminVis()" title="${imAttr(t('관리자 — 이 노트의 공개 상태를 조정해요 (내용은 못 고쳐요)','Admin — adjust who can see this note (contents stay untouched)'))}"
         style="height:32px;padding:0 12px;border:1.5px solid var(--accent);background:var(--surface);border-radius:9px;cursor:pointer;font:700 12px var(--font);color:var(--adeep)">&#128736; ${t('공개 조정','Visibility')}</button>` : ''}
       <span style="font-size:11.5px;color:var(--ink3)">${t('다른 사람의 공개 노트예요 (읽기 전용)','Shared by another member (read-only)')}</span>`}
   </div>
 
+  ${imReportBarHtml(n)}
   <input id="im-title" ${ro} value="${imAttr(n.title)}" oninput="imOnEdit()" placeholder="${imAttr(t('제목','Title'))}"
     style="width:100%;height:46px;padding:0 14px;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);font:800 17px var(--font);color:var(--ink);outline:none;margin-bottom:8px"/>
 
