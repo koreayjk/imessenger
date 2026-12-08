@@ -38,8 +38,12 @@ console.log('\n① 차례로 기다리는 단계 세기');
   const code = body.split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l)).join('\n');
   const awaits = (code.match(/await /g) || []).length;
   //  실시간 구독 안쪽(payload 처리)의 await 둘은 방을 열 때 도는 것이 아니다
-  const inSub = (code.split('.subscribe()')[0].length < code.length)
-    ? ((code.slice(code.indexOf('realtimeSub = sb.channel')).match(/await /g) || []).length) : 0;
+  //   ⚠️ 전에는 '.subscribe()' 라는 **글자**가 있는지로 찾았습니다. 거기에
+  //      상태 받는 함수를 넣어 '.subscribe((status) => …' 가 되자 못 찾아서,
+  //      구독 안쪽 await 를 하나도 못 걸러 내고 3군데를 5군데로 셌습니다.
+  //      (코드는 멀쩡했는데 시험만 깨졌습니다.) 글자 대신 **자리**로 찾습니다.
+  const subAt = code.indexOf('realtimeSub = sb.channel');
+  const inSub = subAt >= 0 ? ((code.slice(subAt).match(/await /g) || []).length) : 0;
   const blocking = awaits - inSub;
   ok(blocking <= 3, `방을 열 때 기다리는 곳이 ${blocking}군데 (전에는 5단계였다)`, blocking);
 
