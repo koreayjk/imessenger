@@ -22595,6 +22595,9 @@ async function loadImNotes() {
       .order('sort', { ascending: true }).order('created_at', { ascending: true });
     imTpls = te ? [] : (tp || []);
   } catch (e) { imTpls = []; }
+  //  📋 보고 규칙 — 작은 질의 두세 개입니다. 왼쪽에 「보고」 를 띄울지
+  //     정하려면 미리 알아야 합니다.
+  try { await loadReportRules(); } catch (e) { reportRules = []; }
 }
 let imNoteLoadErr = null;
 
@@ -22615,7 +22618,8 @@ function renderNotePage() {
   const list = document.getElementById('note-list');
   if (side) side.innerHTML = imSideHtml();
   if (list) list.innerHTML = imNoteListHtml();
-  main.innerHTML = imNoteCur ? imNoteEditorHtml() : imNoteEmptyHtml();
+  main.innerHTML = imNoteCur ? imNoteEditorHtml()
+                  : (imNoteScope === 'rules' ? rpScreenHtml() : imNoteEmptyHtml());
   // 좁은 화면에서 목록/본문 중 무엇을 보일지
   if (view) view.classList.toggle('note-open', !!imNoteCur);
   if (imNoteCur) imNoteSyncPreview();
@@ -22640,6 +22644,8 @@ function imNoteInScope(n) {
   if (imNoteScope === 'mine') return imNoteIsMine(n);
   if (imNoteScope === 'community') return n.visibility === 'community';
   if (imNoteScope === 'tome') return !imNoteIsMine(n) && n.visibility === 'selected';
+  //  📋 보고 보기에서는 보고서만 (규칙에 딸린 노트)
+  if (imNoteScope === 'rules') return !!n.rule_id;
   return true;
 }
 
@@ -22693,6 +22699,11 @@ function imSideHtml() {
     + row(imNoteScope === 'mine', '🔒', t('내 노트','My notes'), imNotes.filter(imNoteIsMine).length, "imSetScope('mine')")
     + row(imNoteScope === 'community', '🌐', t('공동체 공개','Shared'), imNotes.filter(n => n.visibility === 'community').length, "imSetScope('community')")
     + row(imNoteScope === 'tome', '👥', t('나에게 공유됨','Shared with me'), imNotes.filter(n => !imNoteIsMine(n) && n.visibility === 'selected').length, "imSetScope('tome')")
+    + (rpCanSee() ? head(t('보고','Reports'))
+        + row(imNoteScope === 'rules', '📋', t('보고 현황','Report status'),
+              reportRules.filter(r => r.active && (rpIsAssignee(r) || rpIsReader(r))).length,
+              "imSetScope('rules')")
+      : '')
     + (rbooks.length ? head(t('보고 · 기록','Reports'))
         + rbooks.map(b => { const tp = imBookTpl(b);
             return row(imNoteScope === 'report' && imNoteBook === b, tp && tp.icon || '📋', escHtml(b), rCount[b] || 0, `imPickReportBook('${escAttr(b)}')`); }).join('')
@@ -22882,6 +22893,491 @@ async function imNewNote(tplId, presetTitle) {
 function imBookTpl(b) { return b ? (imTpls.find(x => x.notebook && x.notebook === b) || null) : null; }
 function imReportBooks() { return imTpls.filter(x => x.notebook).map(x => x.notebook); }
 function imPickReportBook(b) { imNoteScope = 'report'; imNoteTag = null; imNoteBook = b; imNoteCur = null; renderNotePage(); }
+
+// ── 📋 보고 (report_rules) ──────────────────────────────────────────
+//
+//  관리자가 「누가 · 언제까지 · 무엇을」 올릴지 정하고, 담당자가 그 기간의
+//  보고서를 써서 제출하면, 받는 분들이 누가 냈는지 봅니다.
+//  IM Keeper 에서도 같은 것을 봅니다 (엣지함수 biseo-bridge 의 reports).
+//
+//  ⚠️⚠️ 아래 기간·마감 계산은 서버(biseo-bridge 의 ruleAnchor·ruleDueMs)와
+//       **글자 그대로 똑같아야** 합니다. 한 줄만 달라도 TCS 는 「제출함」,
+//       IM Keeper 는 「안 냈음」 으로 보이게 됩니다 — 그러면 둘 중 어느 쪽이
+//       맞는지 아무도 모릅니다. 고칠 때는 꼭 양쪽을 같이 고치세요.
+let reportRules = [];      // 내가 볼 수 있는 규칙 (RLS 가 이미 걸러 줍니다)
+let reportNotes = [];      // 이번 기간의 보고서들
+let rpMembers   = [];      // 이름을 보여 주려고
+let rpBusy      = false;
+let rpForm      = null;
+
+//  어떤 시간대의 '오늘'
+function rpLocalDay(tz, at) {
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, year:'numeric', month:'2-digit', day:'2-digit',
+      weekday:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23' })
+    .formatToParts(new Date(at || Date.now())).forEach(x => { p[x.type] = x.value; });
+  const dow = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(p.weekday);
+  return { date: `${p.year}-${p.month}-${p.day}`, dow, minutes: +p.hour * 60 + +p.minute };
+}
+//  어떤 시간대의 'YYYY-MM-DD HH:MM' 을 실제 시각(ms)으로
+function rpZonedToMs(date, hhmm, tz) {
+  const [y, mo, d] = String(date).split('-').map(Number);
+  const [h, mi] = String(hhmm).split(':').map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, year:'numeric', month:'2-digit', day:'2-digit',
+      hour:'2-digit', minute:'2-digit', hourCycle:'h23' })
+    .formatToParts(new Date(guess)).forEach(x => { p[x.type] = x.value; });
+  const asLocal = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return guess - (asLocal - guess);
+}
+//  이번 기간의 기준 날짜 (매일=오늘 · 매주=그 주 월요일 · 매달=1일 · 한 번=그날)
+function rpAnchor(r) {
+  const tz = r.tz || 'America/Chicago';
+  const t0 = rpLocalDay(tz);
+  const d = new Date(t0.date + 'T00:00:00Z');
+  const f = (x) => x.toISOString().slice(0, 10);
+  if (r.freq === 'weekly')  { const w = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() - (w - 1)); return f(d); }
+  if (r.freq === 'monthly') { d.setUTCDate(1); return f(d); }
+  if (r.freq === 'once')    return String(r.once_date || t0.date);
+  return t0.date;
+}
+//  그 기간의 마감 시각
+function rpDueMs(r, anchor) {
+  const tz = r.tz || 'America/Chicago';
+  const hhmm = String(r.due_time || '21:30').slice(0, 5);
+  const d = new Date(anchor + 'T00:00:00Z');
+  if (r.freq === 'weekly') d.setUTCDate(d.getUTCDate() + Number(r.weekday) - 1);
+  else if (r.freq === 'monthly') {
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(Number(r.day_of_month), last));
+  } else if (r.freq === 'once') return rpZonedToMs(String(r.once_date || anchor), hhmm, tz);
+  return rpZonedToMs(d.toISOString().slice(0, 10), hhmm, tz);
+}
+function rpStatus(note, dueMs) {
+  if (!note) return 'none';
+  if (note.report_status !== 'submitted') return 'draft';
+  return new Date(note.submitted_at).getTime() > dueMs ? 'late' : 'submitted';
+}
+//  제출한 뒤에 고쳤나 (2분은 저장 흔들림으로 봅니다 — 서버와 같은 값)
+function rpEdited(note) {
+  return !!note && note.report_status === 'submitted' && note.submitted_at && note.updated_at
+      && new Date(note.updated_at).getTime() > new Date(note.submitted_at).getTime() + 120000;
+}
+
+//  ⚠️ 서버의 report_is_admin() 과 **똑같이** 봅니다. 다르면 화면엔 단추가
+//     보이는데 눌러도 안 되거나(서버가 막음), 할 수 있는데 단추가 없습니다.
+function rpIsAdmin() {
+  if (!ME) return false;
+  if (ME.community_role === 'super_admin') return true;
+  return ['community_admin','vice_admin'].includes(ME.community_role) && CID() === ME.community_id;
+}
+function rpIsAssignee(r) {
+  if (!ME) return false;
+  return (r.assignee_members || []).includes(ME.id) || (r.assignee_roles || []).includes(ME.community_role);
+}
+function rpIsReader(r) {
+  if (!ME) return false;
+  return rpIsAdmin() || (r.recipients || []).includes(ME.id);
+}
+//  보고 화면을 열어 볼 사람인가 — 규칙이 하나라도 걸리거나, 관리자
+function rpCanSee() { return rpIsAdmin() || reportRules.length > 0; }
+
+async function loadReportRules() {
+  reportRules = []; reportNotes = []; rpMembers = [];
+  try {
+    const { data } = await sb.from('report_rules').select('*')
+      .eq('community_id', CID()).order('created_at');
+    reportRules = data || [];
+  } catch (_) { reportRules = []; }
+  if (!reportRules.length && !rpIsAdmin()) return;
+  if (reportRules.length) {
+    const ids  = reportRules.map(r => r.id);
+    const keys = [...new Set(reportRules.map(r => rpAnchor(r)))];
+    try {
+      //  RLS: 내 것은 내가, 남의 것은 받는 사람·관리자만 (can_read_report)
+      const { data } = await sb.from('notes')
+        .select('id,user_id,author_name,rule_id,period_key,report_status,submitted_at,updated_at,title')
+        .in('rule_id', ids).in('period_key', keys);
+      reportNotes = data || [];
+    } catch (_) { reportNotes = []; }
+  }
+  try {
+    const { data } = await sb.from('members').select('id,name,community_role')
+      .eq('community_id', CID()).eq('status', 'approved').order('name');
+    rpMembers = data || [];
+  } catch (_) { rpMembers = []; }
+}
+
+function rpNoteOf(r, memberId) {
+  const key = rpAnchor(r);
+  return reportNotes.find(x => x.rule_id === r.id && x.period_key === key && x.user_id === memberId) || null;
+}
+//  이 규칙으로 써야 하는 사람들
+function rpWriters(r) {
+  return rpMembers.filter(m => (r.assignee_members || []).includes(m.id)
+                            || (r.assignee_roles || []).includes(m.community_role));
+}
+
+const RP_DOW_KO = ['월','화','수','목','금','토','일'];
+const RP_DOW_EN = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const RP_TZS = ['America/Chicago','America/New_York','America/Los_Angeles','Asia/Seoul','Asia/Manila'];
+function rpWhenLabel(r) {
+  const hhmm = String(r.due_time || '21:30').slice(0, 5);
+  const en = APP_LANG === 'en';
+  const dw = (en ? RP_DOW_EN : RP_DOW_KO)[Math.min(6, Math.max(0, Number(r.weekday) - 1))];
+  const where = ' · ' + String(r.tz || '').split('/').pop().replace(/_/g, ' ');
+  if (r.freq === 'daily')   return (en ? 'Daily ' : '매일 ') + hhmm + where;
+  if (r.freq === 'weekly')  return (en ? 'Weekly ' + dw + ' ' : '매주 ' + dw + '요일 ') + hhmm + where;
+  if (r.freq === 'monthly') return (en ? 'Monthly day ' + r.day_of_month + ' ' : '매달 ' + r.day_of_month + '일 ') + hhmm + where;
+  if (r.freq === 'once')    return (r.once_date || '') + ' ' + hhmm + where;
+  return hhmm + where;
+}
+function rpBadge(st) {
+  const m = {
+    none:      ['#9aa4b2', t('안 씀','Not started')],
+    draft:     ['#b4842a', t('쓰는 중','Draft')],
+    submitted: ['#2f7d4f', t('제출 ✓','Submitted ✓')],
+    late:      ['#c0492e', t('늦게 제출','Late')],
+  }[st] || ['#9aa4b2', String(st)];
+  return `<span style="font:700 11px var(--font);color:#fff;background:${m[0]};padding:3px 9px;border-radius:99px;white-space:nowrap">${m[1]}</span>`;
+}
+function rpDueLabel(r) {
+  const dueMs = rpDueMs(r, rpAnchor(r));
+  const left = dueMs - Date.now();
+  if (left < 0) return `<span style="color:#c0492e">${t('마감 지났어요','Past due')}</span>`;
+  const h = Math.floor(left / 3600000);
+  if (h < 24) return `<span style="color:#b4842a">${t(h + '시간 남음', h + 'h left')}</span>`;
+  return `<span style="color:var(--ink3)">${t(Math.floor(h / 24) + '일 남음', Math.floor(h / 24) + 'd left')}</span>`;
+}
+
+//  ── 보고 화면 ──
+function rpScreenHtml() {
+  const mineRules = reportRules.filter(r => r.active && rpIsAssignee(r));
+  const readRules = reportRules.filter(r => r.active && rpIsReader(r));
+  const offRules  = reportRules.filter(r => !r.active);
+  const card = (inner) => `<div style="background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:12px">${inner}</div>`;
+  const head = (txt, sub) => `<div style="font:800 13px var(--font);color:var(--ink);margin:18px 2px 8px">${txt}${sub ? `<span style="font:500 11.5px var(--font);color:var(--ink3);margin-left:8px">${sub}</span>` : ''}</div>`;
+  const btn = (label, act, primary) => `<button onclick="${act}" style="height:34px;padding:0 14px;border:${primary ? 'none' : '1.5px solid var(--border)'};border-radius:9px;background:${primary ? '#1d3a5f' : 'var(--surface)'};color:${primary ? '#fff' : 'var(--ink2)'};font:700 12.5px var(--font);cursor:pointer">${label}</button>`;
+
+  let html = `<div style="max-width:720px;margin:0 auto;padding:18px 16px 60px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+      <div style="font:800 18px var(--font);color:var(--ink)">📋 ${t('보고','Reports')}</div>
+      ${rpIsAdmin() ? btn('+ ' + t('보고 규칙','New rule'), 'rpOpenForm(null)', true) : ''}
+    </div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:6px">
+      ${t('관리자가 정한 보고를 여기서 쓰고 제출해요. IM Keeper 에서도 같은 현황을 봅니다.',
+          'Write and submit the reports your admins set up. IM Keeper shows the same status.')}
+    </div>`;
+
+  if (!reportRules.length) {
+    html += card(`<div style="color:var(--ink2);font-size:13px;line-height:1.7">
+      ${rpIsAdmin()
+        ? t('아직 보고 규칙이 없어요. <b>+ 보고 규칙</b> 을 눌러 만들어 보세요.','No report rules yet. Tap <b>+ New rule</b> to make one.')
+        : t('나에게 걸린 보고가 없어요.','No reports are assigned to you.')}</div>`);
+    return html + '</div>';
+  }
+
+  if (mineRules.length) {
+    html += head('✍️ ' + t('내가 올릴 보고','My reports'));
+    mineRules.forEach(r => {
+      const key = rpAnchor(r), dueMs = rpDueMs(r, key);
+      const mine = rpNoteOf(r, ME.id);
+      const st = rpStatus(mine, dueMs);
+      html += card(`
+        <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap">
+          <div style="flex:1;min-width:180px">
+            <div style="font:800 14.5px var(--font);color:var(--ink);margin-bottom:3px">${escHtml(r.title)}</div>
+            <div style="font-size:12px;color:var(--ink2)">${escHtml(rpWhenLabel(r))} · ${t('이번 기간','This period')} ${key}</div>
+            <div style="font-size:11.5px;margin-top:3px">${rpDueLabel(r)}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            ${rpBadge(st)}
+            ${rpEdited(mine) ? `<span style="font:600 11px var(--font);color:#b4842a">${t('제출 후 고침','Edited after submit')}</span>` : ''}
+            ${btn(mine ? '📝 ' + t('열기','Open') : '✍️ ' + t('쓰기','Write'), `rpWrite('${escJs(r.id)}')`, !mine)}
+            ${mine && mine.report_status !== 'submitted' ? btn('📤 ' + t('제출','Submit'), `rpSubmit('${escJs(mine.id)}')`, true) : ''}
+          </div>
+        </div>`);
+    });
+  }
+
+  if (readRules.length) {
+    html += head('📥 ' + t('내가 받는 보고','Reports I receive'));
+    readRules.forEach(r => {
+      const key = rpAnchor(r), dueMs = rpDueMs(r, key);
+      const writers = rpWriters(r);
+      const done = writers.filter(w => { const nn = rpNoteOf(r, w.id); return nn && nn.report_status === 'submitted'; }).length;
+      html += card(`
+        <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div style="flex:1;min-width:180px">
+            <div style="font:800 14.5px var(--font);color:var(--ink);margin-bottom:3px">${escHtml(r.title)}</div>
+            <div style="font-size:12px;color:var(--ink2)">${escHtml(rpWhenLabel(r))} · ${t('이번 기간','This period')} ${key}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font:800 12.5px var(--font);color:${done === writers.length && writers.length ? '#2f7d4f' : 'var(--ink2)'}">${done} / ${writers.length}</span>
+            ${rpIsAdmin() ? btn(t('고치기','Edit'), `rpOpenForm('${escJs(r.id)}')`) : ''}
+            ${rpIsAdmin() ? btn(t('끄기','Turn off'), `rpToggle('${escJs(r.id)}')`) : ''}
+          </div>
+        </div>
+        ${writers.length ? writers.map(w => {
+          const nn = rpNoteOf(r, w.id);
+          const st = rpStatus(nn, dueMs);
+          return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border)">
+            <span style="flex:1;min-width:0;font:600 12.5px var(--font);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(w.name || '')}
+              <span style="font-weight:500;color:var(--ink3)">· ${escHtml(memberRoleLabel(w))}</span></span>
+            ${rpEdited(nn) ? `<span style="font:600 10.5px var(--font);color:#b4842a">${t('고침','edited')}</span>` : ''}
+            ${rpBadge(st)}
+            ${nn ? `<button onclick="rpOpenNote('${escJs(nn.id)}')" style="height:26px;padding:0 10px;border:1.5px solid var(--border);border-radius:7px;background:var(--surface);color:var(--ink2);font:600 11.5px var(--font);cursor:pointer">${t('열기','Open')}</button>` : ''}
+          </div>`;
+        }).join('')
+        : `<div style="font-size:12px;color:var(--ink3);border-top:1px solid var(--border);padding-top:8px">${t('이 규칙에 해당하는 사람이 없어요 — 담당 역할·사람을 다시 골라 주세요','Nobody matches this rule — pick assignees again')}</div>`}`);
+    });
+  }
+
+  if (rpIsAdmin() && offRules.length) {
+    html += head('⏸️ ' + t('꺼진 규칙','Turned off'), t('담당자에게 보이지 않아요','Assignees do not see these'));
+    offRules.forEach(r => {
+      html += card(`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;min-width:160px">
+          <div style="font:700 13.5px var(--font);color:var(--ink2)">${escHtml(r.title)}</div>
+          <div style="font-size:11.5px;color:var(--ink3)">${escHtml(rpWhenLabel(r))} · ${t('쓸 사람','Assignees')} ${rpWriters(r).length}${t('명','')}</div>
+        </div>
+        ${btn(t('고치기','Edit'), `rpOpenForm('${escJs(r.id)}')`)}
+        ${btn('▶️ ' + t('켜기','Turn on'), `rpToggle('${escJs(r.id)}')`, true)}
+      </div>`);
+    });
+  }
+  return html + '</div>';
+}
+
+//  남의 보고서를 열어 본다 (받는 사람·관리자) — 목록에 없으면 한 장만 받아온다
+async function rpOpenNote(noteId) {
+  const have = imNotes.find(x => x.id === noteId);
+  if (have) { imNoteCur = have; imPreviewOn = true; renderNotePage(); return; }
+  const { data, error } = await sb.from('notes').select('*').eq('id', noteId).maybeSingle();
+  if (error || !data) {
+    //  ⚠️ RLS 가 막으면 오류 없이 빈손으로 옵니다 — 그때 「왜 안 열리지」 가 됩니다
+    imToast(t('이 보고서를 열 수 없어요 — 받는 사람으로 지정돼 있는지 확인해 주세요',
+              'Cannot open this report — check that you are listed as a recipient'));
+    return;
+  }
+  imNotes.unshift(data); imNoteCur = data; imPreviewOn = true; renderNotePage();
+}
+
+//  ✍️ 이번 기간 내 보고서 — 있으면 열고, 없으면 만든다 (기간마다 한 장)
+async function rpWrite(ruleId) {
+  const r = reportRules.find(x => x.id === ruleId);
+  if (!r || rpBusy) return;
+  const key = rpAnchor(r);
+  const mine = rpNoteOf(r, ME.id);
+  if (mine) { await rpOpenNote(mine.id); imPreviewOn = false; renderNotePage(); return; }
+  rpBusy = true;
+  const tp = r.template_id ? imTpls.find(x => x.id === r.template_id) : null;
+  const row = {
+    community_id: CID(), user_id: ME.id, author_name: ME.name || '',
+    title: r.title + ' · ' + key + ' · ' + (ME.name || ''),
+    body: imTextToHtml((tp && tp.body) || ''), format: 'html',
+    tags: tp ? ((tp.tags && tp.tags.length) ? tp.tags : imTagsOf(tp.body)) : [],
+    notebook: (tp && tp.notebook) || null,
+    //  ⚠️ 비공개로 둡니다. 받는 분들은 **보고 규칙으로** 읽습니다
+    //     (서버 notes_select 의 can_read_report 조항). 공동체 공개로 바꾸면
+    //     공동체 전체가 보게 됩니다 — 보고서는 그럴 글이 아닙니다.
+    visibility: 'private',
+    event_date: key,
+    rule_id: r.id, period_key: key, report_status: 'draft',
+  };
+  const { data, error } = await sb.from('notes').insert(row).select().single();
+  rpBusy = false;
+  if (error || !data) {
+    imToast(t('보고서를 만들지 못했어요: ','Could not create the report: ') + ((error && error.message) || ''));
+    return;
+  }
+  imNotes.unshift(data); reportNotes.push(data);
+  imNoteCur = data; imPreviewOn = false; renderNotePage();
+}
+
+async function rpSubmit(noteId) {
+  if (rpBusy) return;
+  if (!confirm(t('이 보고서를 제출할까요?\n\n제출한 뒤에도 고칠 수 있지만, 고친 것이 받는 분께 표시됩니다.',
+                 'Submit this report?\n\nYou can still edit it afterwards, but edits are shown to the recipients.'))) return;
+  rpBusy = true;
+  const at = new Date().toISOString();
+  //  ⚠️ RLS 가 막으면 Supabase 는 **오류 없이 0줄**을 돌려줍니다. 꼭 세어 봅니다.
+  const { data, error } = await sb.from('notes')
+    .update({ report_status: 'submitted', submitted_at: at })
+    .eq('id', noteId).select('id');
+  rpBusy = false;
+  if (error || !data || !data.length) {
+    imToast(t('제출하지 못했어요 — 본인이 쓴 보고서만 제출할 수 있어요',
+              'Could not submit — only the author can submit'));
+    return;
+  }
+  [imNotes.find(x => x.id === noteId), reportNotes.find(x => x.id === noteId), imNoteCur]
+    .forEach(x => { if (x && x.id === noteId) { x.report_status = 'submitted'; x.submitted_at = at; } });
+  imToast(t('제출했어요 ✓','Submitted ✓'));
+  renderNotePage();
+}
+
+async function rpToggle(id) {
+  const r = reportRules.find(x => x.id === id);
+  if (!r || rpBusy) return;
+  if (!r.active && !rpWriters(r).length
+      && !confirm(t('이 규칙에 해당하는 사람이 없어요. 그래도 켤까요?','Nobody matches this rule. Turn it on anyway?'))) return;
+  rpBusy = true;
+  const { data, error } = await sb.from('report_rules').update({ active: !r.active }).eq('id', id).select('id');
+  rpBusy = false;
+  if (error || !data || !data.length) {
+    imToast(t('바꾸지 못했어요 — 관리자만 할 수 있어요','Could not change — admins only'));
+    return;
+  }
+  r.active = !r.active;
+  renderNotePage();
+  imToast(r.active ? t('켰어요 — 이제 담당자에게 보여요','On — assignees can see it now') : t('껐어요','Turned off'));
+}
+
+//  ── 관리자: 규칙 만들기·고치기 ──
+function rpOpenForm(id) {
+  if (!rpIsAdmin()) { imToast(t('관리자만 보고 규칙을 만들 수 있어요','Admins only')); return; }
+  const r = id ? reportRules.find(x => x.id === id) : null;
+  rpForm = r ? {
+    id: r.id, title: r.title, freq: r.freq, weekday: r.weekday, day_of_month: r.day_of_month,
+    once_date: r.once_date, due_time: String(r.due_time || '21:30').slice(0,5), tz: r.tz, active: r.active,
+    assignee_roles: (r.assignee_roles || []).slice(), assignee_members: (r.assignee_members || []).slice(),
+    recipients: (r.recipients || []).slice(), template_id: r.template_id || null,
+  } : {
+    id: null, title: '', freq: 'weekly', weekday: 5, day_of_month: 1, once_date: null,
+    due_time: '21:30', tz: 'America/Chicago', active: true,
+    assignee_roles: [], assignee_members: [], recipients: [], template_id: null,
+  };
+  rpRenderForm();
+}
+function rpCloseForm() { rpForm = null; document.getElementById('rp-modal')?.remove(); }
+function rpFormFreq(v) { if (rpForm) { rpForm.freq = v; rpSnapForm(); rpRenderForm(); } }
+//  화면에 적힌 것을 rpForm 으로 거둬 둔다 (빈도를 바꿔 다시 그릴 때 안 날아가게)
+function rpSnapForm() {
+  if (!rpForm) return;
+  const g = (id) => document.getElementById(id);
+  if (g('rp-title')) rpForm.title = g('rp-title').value;
+  if (g('rp-due'))   rpForm.due_time = g('rp-due').value;
+  if (g('rp-tz'))    rpForm.tz = g('rp-tz').value;
+  if (g('rp-weekday')) rpForm.weekday = Number(g('rp-weekday').value);
+  if (g('rp-dom'))     rpForm.day_of_month = Number(g('rp-dom').value);
+  if (g('rp-once'))    rpForm.once_date = g('rp-once').value || null;
+  if (g('rp-active'))  rpForm.active = !!g('rp-active').checked;
+  if (document.querySelector('.rp-role')) rpForm.assignee_roles = [...document.querySelectorAll('.rp-role:checked')].map(x => x.value);
+  if (document.querySelector('.rp-who'))  rpForm.assignee_members = [...document.querySelectorAll('.rp-who:checked')].map(x => x.value);
+  if (document.querySelector('.rp-recip')) rpForm.recipients = [...document.querySelectorAll('.rp-recip:checked')].map(x => x.value);
+}
+function rpRenderForm() {
+  if (!rpForm) return;
+  const f = rpForm;
+  document.getElementById('rp-modal')?.remove();
+  const lab = (x) => `<div style="font:700 11.5px var(--font);color:var(--ink2);margin:12px 0 5px">${x}</div>`;
+  const inp = 'width:100%;height:38px;padding:0 11px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink);font:500 13px var(--font);box-sizing:border-box';
+  const chip = (checked, cls, val, label) =>
+    `<label style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;margin:0 5px 5px 0;border:1.5px solid ${checked ? '#2a5298' : 'var(--border)'};border-radius:99px;cursor:pointer;background:${checked ? 'var(--asoft)' : 'var(--surface)'};font:600 12px var(--font);color:var(--ink)">
+       <input type="checkbox" class="${cls}" value="${escAttr(val)}" ${checked ? 'checked' : ''} style="margin:0">${escHtml(label)}</label>`;
+  const staffish = rpMembers.filter(m => ['super_admin','vice_admin','community_admin','admin_officer','teacher','staff'].includes(m.community_role));
+
+  let when = '';
+  if (f.freq === 'weekly') {
+    when = lab(t('무슨 요일','Which day'))
+      + `<select id="rp-weekday" style="${inp}">` + (APP_LANG === 'en' ? RP_DOW_EN : RP_DOW_KO)
+        .map((d, i) => `<option value="${i+1}" ${Number(f.weekday) === i+1 ? 'selected' : ''}>${d}${APP_LANG === 'en' ? '' : '요일'}</option>`).join('') + `</select>`;
+  } else if (f.freq === 'monthly') {
+    when = lab(t('며칟날','Day of month'))
+      + `<input id="rp-dom" type="number" min="1" max="31" value="${Number(f.day_of_month) || 1}" style="${inp}">`;
+  } else if (f.freq === 'once') {
+    when = lab(t('날짜','Date')) + `<input id="rp-once" type="date" value="${escAttr(f.once_date || '')}" style="${inp}">`;
+  }
+
+  const el = document.createElement('div');
+  el.id = 'rp-modal';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  el.innerHTML = `<div style="background:var(--surface);border-radius:16px;padding:20px;max-width:520px;width:100%;max-height:90vh;overflow:auto;box-shadow:var(--sh-2)">
+    <div style="font:800 16px var(--font);color:var(--ink);margin-bottom:2px">📋 ${f.id ? t('보고 규칙 고치기','Edit report rule') : t('보고 규칙 만들기','New report rule')}</div>
+    <div style="font-size:11.5px;color:var(--ink3);line-height:1.6">${t('정한 기간마다 담당자에게 보고서 쓸 자리가 생기고, 받는 분들은 누가 냈는지 봅니다.','Each period, assignees get a report to write and recipients see who submitted.')}</div>
+    ${lab(t('보고 이름','Report name'))}<input id="rp-title" value="${escAttr(f.title)}" placeholder="${escAttr(t('예: IMUSA 주간 보고','e.g. Weekly report'))}" style="${inp}">
+    ${lab(t('얼마나 자주','How often'))}
+    <select id="rp-freq" onchange="rpFormFreq(this.value)" style="${inp}">
+      <option value="daily"   ${f.freq === 'daily'   ? 'selected' : ''}>${t('매일','Daily')}</option>
+      <option value="weekly"  ${f.freq === 'weekly'  ? 'selected' : ''}>${t('매주','Weekly')}</option>
+      <option value="monthly" ${f.freq === 'monthly' ? 'selected' : ''}>${t('매달','Monthly')}</option>
+      <option value="once"    ${f.freq === 'once'    ? 'selected' : ''}>${t('한 번만','Once')}</option>
+    </select>
+    ${when}
+    ${lab(t('마감 시각','Due time'))}<input id="rp-due" type="time" value="${escAttr(f.due_time)}" style="${inp}">
+    ${lab(t('시간대','Time zone'))}
+    <select id="rp-tz" style="${inp}">${RP_TZS.map(z => `<option value="${z}" ${f.tz === z ? 'selected' : ''}>${z.split('/').pop().replace(/_/g,' ')} (${z})</option>`).join('')}</select>
+
+    ${lab(t('누가 올리나 — 역할로','Who submits — by role'))}
+    <div>${['community_admin','vice_admin','admin_officer','teacher','staff']
+            .map(k => chip((f.assignee_roles || []).includes(k), 'rp-role', k,
+                 (APP_LANG === 'en' ? MEMBER_ROLE_EN[k] : MEMBER_ROLE_KO[k]) || k)).join('')}</div>
+    ${lab(t('누가 올리나 — 사람을 콕 집어서 (안 골라도 돼요)','Who submits — specific people (optional)'))}
+    <div style="max-height:130px;overflow:auto">${staffish.length
+      ? staffish.map(m => chip((f.assignee_members || []).includes(m.id), 'rp-who', m.id, m.name || '')).join('')
+      : `<div style="font-size:12px;color:var(--ink3)">${t('교직원이 없어요','No staff found')}</div>`}</div>
+    ${lab(t('누가 받아 보나','Who receives it'))}
+    <div style="font-size:11.5px;color:var(--ink3);line-height:1.6;margin-bottom:5px">${t('관리자는 고르지 않아도 모두 봅니다. 여기 고른 분들은 보고서를 열어 읽을 수 있어요.','Admins always see these. People picked here can open and read the reports.')}</div>
+    <div style="max-height:130px;overflow:auto">${staffish.length
+      ? staffish.map(m => chip((f.recipients || []).includes(m.id), 'rp-recip', m.id, m.name || '')).join('')
+      : `<div style="font-size:12px;color:var(--ink3)">${t('교직원이 없어요','No staff found')}</div>`}</div>
+
+    <label style="display:flex;align-items:center;gap:8px;margin:14px 0 4px;cursor:pointer">
+      <input id="rp-active" type="checkbox" ${f.active ? 'checked' : ''} style="margin:0">
+      <span style="font:700 12.5px var(--font);color:var(--ink)">${t('지금 켜 두기','Turn on now')}</span>
+      <span style="font-size:11.5px;color:var(--ink3)">${t('꺼 두면 담당자에게 안 보여요','Off = assignees do not see it')}</span>
+    </label>
+
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button onclick="rpCloseForm()" style="flex:1;height:42px;border:1.5px solid var(--border);border-radius:11px;background:var(--surface);color:var(--ink2);font:700 13.5px var(--font);cursor:pointer">${t('취소','Cancel')}</button>
+      <button onclick="rpSaveForm()" style="flex:2;height:42px;border:none;border-radius:11px;background:#1d3a5f;color:#fff;font:800 13.5px var(--font);cursor:pointer">${t('저장','Save')}</button>
+    </div>
+  </div>`;
+  el.addEventListener('click', (e) => { if (e.target === el) rpCloseForm(); });
+  document.body.appendChild(el);
+  document.getElementById('rp-title')?.focus();
+}
+async function rpSaveForm() {
+  if (!rpForm || rpBusy) return;
+  rpSnapForm();
+  const f = rpForm;
+  const title = String(f.title || '').trim();
+  if (!title) { imToast(t('보고 이름을 적어 주세요','Please name the report')); return; }
+  if (!f.assignee_roles.length && !f.assignee_members.length) {
+    imToast(t('누가 올릴지 역할이나 사람을 하나 이상 골라 주세요','Pick at least one role or person who submits'));
+    return;
+  }
+  if (f.freq === 'once' && !f.once_date) { imToast(t('날짜를 골라 주세요','Please pick a date')); return; }
+  const row = {
+    community_id: CID(), title, freq: f.freq,
+    weekday: Number(f.weekday) || 5,
+    day_of_month: Math.min(31, Math.max(1, Number(f.day_of_month) || 1)),
+    once_date: f.freq === 'once' ? f.once_date : null,
+    due_time: (f.due_time || '21:30') + ':00',
+    tz: f.tz || 'America/Chicago',
+    active: !!f.active,
+    assignee_roles: f.assignee_roles, assignee_members: f.assignee_members,
+    recipients: f.recipients, template_id: f.template_id || null,
+  };
+  rpBusy = true;
+  let res;
+  //  ⚠️ RLS 가 막으면 오류 없이 0줄입니다 — 꼭 세어 봅니다
+  if (f.id) res = await sb.from('report_rules').update(row).eq('id', f.id).select('id');
+  else { row.created_by = ME.id; res = await sb.from('report_rules').insert(row).select('id'); }
+  rpBusy = false;
+  if (res.error || !res.data || !res.data.length) {
+    imToast(t('저장하지 못했어요 — 관리자만 보고 규칙을 만들 수 있어요',
+              'Could not save — only admins can manage report rules'));
+    return;
+  }
+  rpCloseForm();
+  await loadReportRules();
+  renderNotePage();
+  imToast(t('저장했어요 ✓','Saved ✓'));
+}
+
 function imLocalDay(d) {
   d = d || new Date();
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');

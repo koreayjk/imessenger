@@ -5,6 +5,7 @@
 //   POST { action:'communities', token }       → 볼 수 있는 공동체 (총관리자는 여러 곳)
 //   POST { action:'unlink', token }            → 연결 끊기
 //
+//  status 에는 보고 규칙(report_rules) 현황 reports 도 들어갑니다 (내가 올릴 것 · 내가 받는 것).
 //  읽기만 합니다. 노트 내용은 보내지 않고 '누가 썼나 · 언제 · 링크' 만 보냅니다.
 //  관리자(총관리자·관리자·부총관리자)는 공동체 전체를, 그 밖의 교직원은 자기 것만 봅니다.
 //
@@ -31,6 +32,38 @@ function localDay(tz: string, at = Date.now()) {
   );
   const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday);
   return { date: `${p.year}-${p.month}-${p.day}`, dow, minutes: +p.hour * 60 + +p.minute };
+}
+
+// 어떤 시간대의 'YYYY-MM-DD HH:MM' 을 실제 시각(ms)으로
+function zonedToMs(date: string, hhmm: string, tz: string) {
+  const [y, mo, d] = date.split('-').map(Number);
+  const [h, mi] = hhmm.split(':').map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(guess)).map((x) => [x.type, x.value]),
+  );
+  const asLocal = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return guess - (asLocal - guess);
+}
+// 보고 규칙의 지금 기간 기준 날짜 (매일=오늘, 매주=월요일, 매달=1일, 한 번=그날)
+function ruleAnchor(r: Record<string, unknown>) {
+  const t = localDay(String(r.tz || 'America/Chicago'));
+  const d = new Date(t.date + 'T00:00:00Z');
+  const f = (x: Date) => x.toISOString().slice(0, 10);
+  if (r.freq === 'weekly') { const w = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() - (w - 1)); return f(d); }
+  if (r.freq === 'monthly') { d.setUTCDate(1); return f(d); }
+  if (r.freq === 'once') return String(r.once_date || t.date);
+  return t.date;
+}
+function ruleDueMs(r: Record<string, unknown>, anchor: string) {
+  const d = new Date(anchor + 'T00:00:00Z');
+  if (r.freq === 'weekly') d.setUTCDate(d.getUTCDate() + Number(r.weekday) - 1);
+  else if (r.freq === 'monthly') {
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(Number(r.day_of_month), last));
+  } else if (r.freq === 'once') return zonedToMs(String(r.once_date || anchor), String(r.due_time).slice(0, 5), String(r.tz));
+  return zonedToMs(d.toISOString().slice(0, 10), String(r.due_time).slice(0, 5), String(r.tz));
 }
 
 Deno.serve(async (req) => {
@@ -132,10 +165,39 @@ Deno.serve(async (req) => {
         });
       }
     }
+    // ── 보고 규칙 (관리자가 정한 것) — 내가 올릴 것 · 내가 받는 것 ──
+    const reports: unknown[] = [];
+    try {
+      const { data: rules } = await db.from('report_rules').select('*').eq('community_id', cid).eq('active', true).order('created_at');
+      for (const r of rules ?? []) {
+        const iWrite = (r.assignee_members ?? []).includes(me.id) || (r.assignee_roles ?? []).includes(me.community_role);
+        const iRead = isAdmin || (r.recipients ?? []).includes(me.id);
+        if (!iWrite && !iRead) continue;
+        const anchor = ruleAnchor(r);
+        const dueMs = ruleDueMs(r, anchor);
+        const { data: rn } = await db.from('notes').select('id,user_id,report_status,submitted_at,updated_at').eq('rule_id', r.id).eq('period_key', anchor);
+        const st = (n?: Record<string, string>) => !n ? 'none'
+          : n.report_status !== 'submitted' ? 'draft'
+          : (new Date(n.submitted_at).getTime() > dueMs ? 'late' : 'submitted');
+        const edited = (n?: Record<string, string>) => !!n && n.report_status === 'submitted' && new Date(n.updated_at).getTime() > new Date(n.submitted_at).getTime() + 120000;
+        const mineN = (rn ?? []).find((n) => n.user_id === me.id);
+        let who: unknown[] | undefined;
+        if (iRead) {
+          const { data: ws } = await db.from('members').select('id,name,community_role').eq('community_id', cid).eq('status', 'approved');
+          who = (ws ?? []).filter((w) => (r.assignee_members ?? []).includes(w.id) || (r.assignee_roles ?? []).includes(w.community_role))
+            .map((w) => { const n = (rn ?? []).find((x) => x.user_id === w.id); return { id: w.id, name: w.name, status: st(n), edited: edited(n), url: n ? APP + '#note=' + n.id : null }; });
+        }
+        reports.push({
+          id: r.id, title: r.title, freq: r.freq, due: new Date(dueMs).toISOString(), period: anchor,
+          mine: iWrite ? { status: st(mineN), edited: edited(mineN), url: mineN ? APP + '#note=' + mineN.id : null } : null,
+          who,
+        });
+      }
+    } catch (_) { /* 보고 규칙 표가 아직 없으면 건너뜀 */ }
     return json({
       date, dow, now: date === today.date ? today.minutes : null,
       me: { id: me.id, name: me.name, role: me.community_role, admin: isAdmin },
-      community: comm, daily, meetings,
+      community: comm, daily, meetings, reports,
     });
   } catch (e) {
     console.error(e);
