@@ -8,7 +8,8 @@
   "scripts": {
     "www": "node scripts/build-www.mjs",
     "sync": "npm run www && npx cap sync ios",
-    "ios": "npm run sync && npx cap open ios"
+    "ios": "npm run sync && npx cap open ios",
+    "log": "node scripts/worklog.mjs"
   },
   "repository": {
     "type": "git",

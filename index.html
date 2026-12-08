@@ -22590,8 +22590,24 @@ async function loadImNotes() {
     imNotes = data || []; imNoteLoadErr = null;
   } catch (e) { imNotes = []; imNoteLoadErr = e.message || String(e); }
   // 공동체 양식 — 데일리보고서 · 주간 미팅 기록처럼 노트북에 묶인 것
+  //
+  //  ⚠️ 보고 있는 공동체 것만 가져옵니다.
+  //
+  //     선교사님: 「이거 내가 만든거라 여전히 보이는건가? IMOHP건데?
+  //                이건 IMOHP것이라 거기만 보이면 돼」
+  //
+  //     「내가 만들어서」 가 아니었습니다. 두 가지가 겹쳤습니다 —
+  //       ① 여기에 공동체 거르개가 **아예 없었습니다.** 노트(위)는 지난번에
+  //          걸렀는데 양식은 빠뜨렸습니다.
+  //       ② 서버 규칙 note_tpl_admin_select 가 report_is_admin(community_id)
+  //          인데, **총관리자는 공동체를 안 가립니다.** 그래서 IMOHP 의
+  //          주간미팅 노트북 14개가 IM USA 화면에 그대로 떴습니다
+  //          (IM USA 것은 「보고」 하나뿐입니다).
+  //     서버 규칙은 그대로 둡니다 — 총관리자가 IMOHP 로 **전환했을 때는**
+  //     읽어야 하니까요. 보고 있는 곳으로 거르는 것이 맞습니다.
   try {
     const { data: tp, error: te } = await sb.from('note_templates').select('*')
+      .eq('community_id', CID())
       .order('sort', { ascending: true }).order('created_at', { ascending: true });
     imTpls = te ? [] : (tp || []);
   } catch (e) { imTpls = []; }
