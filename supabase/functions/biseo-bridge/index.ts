@@ -1,6 +1,7 @@
 // IM비서 ↔ TCS 다리 — IM비서 서버만 부릅니다 (x-bridge-secret).
 //
 //   POST { action:'claim',  code }            → 연결 열쇠 발급 (코드는 한 번 쓰면 사라짐)
+//   POST { action:'claim_email', email }       → 같은 이메일(확인된 계정)이면 코드 없이 연결 열쇠 발급
 //   POST { action:'status', token, tz, date? } → 오늘 보고·미팅 기록 제출 현황
 //   POST { action:'communities', token }       → 볼 수 있는 공동체 (총관리자는 여러 곳)
 //   POST { action:'unlink', token }            → 연결 끊기
@@ -91,6 +92,24 @@ Deno.serve(async (req) => {
       const { data: m } = await db.from('members').select('id,name,community_id,community_role').eq('id', row.member_id).single();
       const { data: c } = await db.from('communities').select('id,name').eq('id', m!.community_id).maybeSingle();
       return json({ token, member: { id: m!.id, name: m!.name, role: m!.community_role }, community: c ?? null });
+    }
+
+    if (action === 'claim_email') {
+      // 같은 이메일로 IM Keeper 에 로그인한 사람을 코드 없이 연결한다.
+      // IM Keeper 서버가 '확인된 이메일' 만 보냅니다. 여기서도 TCS 쪽 이메일이 확인된 계정인지 한 번 더 봅니다.
+      const email = String(body.email ?? '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'email' }, 400);
+      const { data: ms } = await db.from('members').select('id,name,community_id,community_role,status,email').ilike('email', email).eq('status', 'approved');
+      const hit = (ms ?? []).filter((x) => String(x.email ?? '').toLowerCase() === email);
+      if (hit.length !== 1) return json({ error: 'no match', nomatch: true }, 404);
+      const m = hit[0];
+      const { data: au } = await db.auth.admin.getUserById(m.id as string);
+      if (!au?.user?.email_confirmed_at || au.user.email?.toLowerCase() !== email) return json({ error: 'no match', nomatch: true }, 404);
+      const token = crypto.randomUUID() + crypto.randomUUID();
+      const { error: ie } = await db.from('biseo_links').insert({ member_id: m.id, community_id: m.community_id, token_hash: await sha256(token), linked_at: new Date().toISOString() });
+      if (ie) throw ie;
+      const { data: c } = await db.from('communities').select('id,name').eq('id', m.community_id).maybeSingle();
+      return json({ token, member: { id: m.id, name: m.name, role: m.community_role }, community: c ?? null });
     }
 
     const token = String(body.token ?? '');
