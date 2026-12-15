@@ -231,3 +231,67 @@ do $$ begin
       with check ( public.feed_is_staff(community_id) );
   end if;
 end $$;
+
+
+-- ════════════════════════════════════════════════════════════════
+--  2차 — 공감 · 대댓글 · 어디까지 봤나   (적용: 2026-12-15)
+--    마이그레이션 이름 feed_reactions_replies_seen
+-- ════════════════════════════════════════════════════════════════
+--  ① 공감(❤️) — 밴드에서 학부모 대부분은 댓글까지는 안 달고 공감만 누릅니다.
+--     댓글만 있으면 반응이 뚝 끊깁니다.
+--  ② 대댓글 — 댓글이 열 개 넘어가면 누가 누구에게 하는 말인지 엉킵니다.
+--  ③ 어디까지 봤나 — 처음엔 기기마다(localStorage) 뒀습니다. 휴대폰에서 보고
+--     컴퓨터를 켜면 또 점이 떴습니다. 서버에 **사람당 한 줄**로 둡니다.
+--     ⚠️ 글마다 적지 않습니다 — 「새 글 있나」 하나 보자고 글 수만큼 줄을
+--        늘릴 일은 아닙니다.
+
+create table if not exists public.feed_reactions (
+  post_id    uuid not null references public.feed_posts(id) on delete cascade,
+  member_id  uuid not null,
+  emoji      text not null,
+  created_at timestamptz not null default now(),
+  primary key (post_id, member_id)      -- 한 사람당 하나 (바꾸면 덮어씁니다)
+);
+create index if not exists feed_reactions_post on public.feed_reactions (post_id);
+
+alter table public.feed_comments add column if not exists parent_id uuid;
+create index if not exists feed_comments_parent on public.feed_comments (parent_id);
+
+create table if not exists public.feed_seen (
+  member_id    uuid not null,
+  community_id uuid not null,
+  seen_at      timestamptz not null default now(),
+  primary key (member_id, community_id)
+);
+
+alter table public.feed_reactions enable row level security;
+alter table public.feed_seen      enable row level security;
+
+do $$ begin
+  if not exists (select 1 from pg_policy p join pg_class c on c.oid=p.polrelid
+                  where c.relname='feed_reactions' and p.polname='feed_reactions_select') then
+    create policy feed_reactions_select on public.feed_reactions for select
+      using ( exists (select 1 from public.feed_posts fp
+                       where fp.id = post_id
+                         and public.feed_can_read(fp.community_id, fp.group_id)) );
+  end if;
+  --  ⚠️ 내 것만 누르고 내 것만 뗍니다. member_id 를 못 박지 않으면 남의
+  --     이름으로 공감을 눌러 둘 수 있습니다.
+  --  ⚠️ 운영 DB 에서 재 봤습니다 — 우리 반 글엔 성공, **남의 반 글엔 막힘**.
+  if not exists (select 1 from pg_policy p join pg_class c on c.oid=p.polrelid
+                  where c.relname='feed_reactions' and p.polname='feed_reactions_write') then
+    create policy feed_reactions_write on public.feed_reactions for all
+      using ( member_id = auth.uid() )
+      with check ( member_id = auth.uid()
+                   and exists (select 1 from public.feed_posts fp
+                                where fp.id = post_id and fp.deleted_at is null
+                                  and public.feed_can_read(fp.community_id, fp.group_id)) );
+  end if;
+
+  if not exists (select 1 from pg_policy p join pg_class c on c.oid=p.polrelid
+                  where c.relname='feed_seen' and p.polname='feed_seen_own') then
+    create policy feed_seen_own on public.feed_seen for all
+      using ( member_id = auth.uid() )
+      with check ( member_id = auth.uid() );
+  end if;
+end $$;

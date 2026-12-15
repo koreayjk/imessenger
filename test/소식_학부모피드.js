@@ -267,6 +267,115 @@ console.log('\n⑩ 내 글 고치기 · 읽음 현황 · 새 글 점');
      '안 본 소식이 있으면 점이 뜬다 ← 알림 배포 전까지 유일한 신호다');
 }
 
+console.log('\n⑪ 공감 ❤️');
+{
+  const pg = await openApp(b, { as:'parent', viewport:{ width:430, height:932 } });
+  await seed(pg);
+  const r = await pg.evaluate(async () => {
+    ME.id = 'p1';
+    window.__DB.feed_reactions = [];
+    setMode('news'); await loadNews();
+    await new Promise(x => setTimeout(x, 400));
+    newsPick('g1'); await new Promise(x => setTimeout(x, 400));
+    const out = {};
+    await newsReact('f1', '❤️');
+    await new Promise(x => setTimeout(x, 200));
+    out.누른뒤 = { 내것: newsMyRx['f1'], 수: (newsRx['f1']||{})['❤️'],
+                   보냄: (window.__DB.feed_reactions||[]).length };
+    //  같은 것을 또 누르면 떼어진다
+    await newsReact('f1', '❤️');
+    await new Promise(x => setTimeout(x, 200));
+    out.또누른뒤 = { 내것: newsMyRx['f1'] || null, 수: (newsRx['f1']||{})['❤️'] };
+    //  다른 것을 누르면 **바뀐다** (한 사람당 하나)
+    await newsReact('f1', '👍');
+    await newsReact('f1', '🙏');
+    await new Promise(x => setTimeout(x, 200));
+    out.바꾼뒤 = { 내것: newsMyRx['f1'], 따봉: (newsRx['f1']||{})['👍'] || 0,
+                   기도: (newsRx['f1']||{})['🙏'] || 0 };
+    out.화면 = document.getElementById('news-main').innerText;
+    return out;
+  });
+  ok(r.누른뒤.내것 === '❤️', '공감을 누르면 내 것으로 표시된다', String(r.누른뒤.내것));
+  ok(r.누른뒤.수 === 1, '수가 1 이 된다', String(r.누른뒤.수));
+  ok(r.누른뒤.보냄 === 1, '서버에도 보냈다', String(r.누른뒤.보냄));
+  ok(r.또누른뒤.내것 === null, '같은 것을 또 누르면 떼어진다', String(r.또누른뒤.내것));
+  ok(r.또누른뒤.수 === 0, '그때 수도 0 으로', String(r.또누른뒤.수));
+  ok(r.바꾼뒤.내것 === '🙏' && r.바꾼뒤.따봉 === 0 && r.바꾼뒤.기도 === 1,
+     '다른 것을 누르면 **바뀐다** (한 사람당 하나) ← 안 그러면 혼자 넷을 다 누른다',
+     '내것 ' + r.바꾼뒤.내것 + ' · 👍' + r.바꾼뒤.따봉 + ' 🙏' + r.바꾼뒤.기도);
+  await pg.close();
+}
+
+console.log('\n⑫ 대댓글 — 한 칸만');
+{
+  const pg = await openApp(b, { as:'parent', viewport:{ width:430, height:932 } });
+  await seed(pg);
+  const r = await pg.evaluate(async () => {
+    ME.id = 'p1';
+    window.__DB.feed_reactions = [];
+    window.__DB.feed_comments = [
+      { id:'c1', post_id:'f1', community_id:'c1', body:'첫 댓글', parent_id:null,
+        author_id:'p2', author_name:'김하은 어머니', created_at:'2026-12-14T01:00:00Z', deleted_at:null },
+    ];
+    setMode('news'); await loadNews();
+    await new Promise(x => setTimeout(x, 400));
+    newsPick('g1'); await new Promise(x => setTimeout(x, 400));
+    await newsToggleComments('f1');
+    await new Promise(x => setTimeout(x, 300));
+    newsReply('f1', 'c1');
+    document.getElementById('news-c-f1').value = '저도 그래요';
+    await newsAddComment('f1');
+    await new Promise(x => setTimeout(x, 300));
+    const saved = (window.__DB.feed_comments || []).find(c => c.body === '저도 그래요');
+    //  답글에 답글을 달면 그 **부모의 답글**로 붙어야 한다 (칸이 더 안 들어간다)
+    const rows = [...document.querySelectorAll('#news-main div')]
+      .filter(d => /border-left:2px solid/.test(d.getAttribute('style') || ''));
+    return { 부모: saved ? saved.parent_id : '(없음)',
+             들어간줄: rows.length,
+             답글칸초기화: newsReplyTo['f1'] };
+  });
+  ok(r.부모 === 'c1', '답글이 그 댓글에 달린다', String(r.부모));
+  ok(r.들어간줄 === 1, '한 칸만 들어간다 ← 두세 칸이면 휴대폰에서 못 읽는다', String(r.들어간줄));
+  ok(!r.답글칸초기화, '답글을 남기면 「답글 쓰기」 상태가 풀린다');
+  await pg.close();
+}
+
+console.log('\n⑬ 이전 소식 더 보기 · 사진 먼저');
+{
+  const src2 = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  ok(/const NEWS_PAGE = 30;/.test(src2), '한 묶음은 30개', (src2.match(/const NEWS_PAGE = \d+/)||[])[0]);
+  ok(/async function loadOlderNews/.test(src2),
+     '[이전 소식 더 보기] 가 있다 ← 전에는 200개 받고 거기서 끝이었다');
+  const older = src2.slice(src2.indexOf('async function loadOlderNews'), src2.indexOf('async function loadOlderNews') + 1600);
+  ok(/have\.has\(x\.id\)/.test(older),
+     '겹치는 글을 걸러 낸다 ← 고정(공지)은 맨 위에 또 끼어 온다');
+  ok(/처음까지 다 봤어요/.test(src2), '다 봤으면 그렇다고 알려 준다');
+
+  const pg = await openApp(b, { as:'parent', viewport:{ width:430, height:932 } });
+  await seed(pg);
+  const r = await pg.evaluate(async () => {
+    ME.id='p1'; window.__DB.feed_reactions=[];
+    setMode('news'); await loadNews();
+    await new Promise(x => setTimeout(x, 400));
+    newsCompose();
+    await new Promise(x => setTimeout(x, 300));
+    const txt = document.getElementById('news-modal').innerText;
+    return { 사진칸: /사진 넣기/.test(txt), 작은단추: /사진 더/.test(txt) };
+  });
+  ok(r.사진칸, '사진이 없으면 **큰 「사진 넣기」 칸**이 먼저 보인다 ← 학부모 글은 거의 사진이다');
+  ok(!r.작은단추, '그때는 작은 「사진 더」 단추를 안 보인다');
+  await pg.close();
+}
+
+console.log('\n⑭ 읽은 지점을 서버에');
+{
+  const src2 = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  ok(/from\('feed_seen'\)/.test(src2),
+     '어디까지 봤나를 **서버에** 둔다 ← 기기마다 따로면 휴대폰에서 보고 컴퓨터를 켜면 또 뜬다');
+  ok(!/localStorage\.getItem\('news_seen|newsSeenKey/.test(src2), '기기에 두던 길은 걷어냈다');
+  ok(/member_id,community_id/.test(src2), '사람당 한 줄만 쌓인다 (글마다 적지 않는다)');
+}
+
 await b.close();
 done();
 })();

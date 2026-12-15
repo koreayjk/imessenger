@@ -22401,25 +22401,50 @@ let newsOpen    = {};          // postId → 댓글 펼침
 let newsCmts    = {};          // postId → 댓글들
 let newsReadMap = {};          // postId → 읽은 사람 수 (교직원만)
 let newsMyReads = new Set();
+let newsRx      = {};          // postId → { emoji: 수 }
+let newsMyRx    = {};          // postId → 내가 누른 이모지
+let newsMore    = false;       // 더 옛날 글이 있을 수 있나
+let newsMoreBusy = false;
+//  ❤️ 공감 — 밴드에서 학부모 대부분은 댓글까지는 안 달고 공감만 누릅니다.
+//  ⚠️ 가짓수를 늘리면 고르느라 안 누릅니다. 넷이면 충분합니다.
+const NEWS_EMOJI = ['❤️','👍','🙏','😊'];
+//  ③ 한 번에 가져오는 글 수. 전에는 200개를 받고 **거기서 끝**이었습니다 —
+//     1~2년 쌓이면 옛 글을 아예 못 봅니다. 묶음씩 더 가져옵니다.
+const NEWS_PAGE = 30;
 let newsCanPost = true;
 let newsBusy    = false;
 //  ⚠️ 나중에 부른 쪽이 화면의 주인입니다. 안 그러면 반을 빠르게 바꿀 때
 //     먼저 부른 것이 늦게 와서 **엉뚱한 반**을 덮어씁니다. 댓글 수도 두 번
 //     세어집니다 (화면에서 2개가 4개로 보여 알았습니다).
 let _newsSeq    = 0;
-//  📍 어디까지 봤나 — 기기마다 따로 둡니다 (서버에 글마다 적으면 글 수만큼
-//     줄이 늘어납니다. 「새 글 있나」 하나 보자고 그럴 일은 아닙니다).
-//  ⚠️ 기기마다 따로라서 휴대폰에서 보고 컴퓨터로 가면 또 점이 뜹니다.
-//     그게 「놓치는 것」 보다 낫다고 봤습니다.
-function newsSeenKey(gid) { return 'news_seen_' + CID() + '_' + (gid || 'all'); }
-function newsSeenAt(gid) { try { return localStorage.getItem(newsSeenKey(gid)) || ''; } catch (_) { return ''; } }
-function newsMarkSeen(gid, iso) { try { localStorage.setItem(newsSeenKey(gid), iso || new Date().toISOString()); } catch (_) {} }
+//  📍 어디까지 봤나 — **서버에** 한 줄로 둡니다 (사람 × 공동체).
+//  ⚠️ 처음엔 기기마다(localStorage) 뒀습니다. 휴대폰에서 보고 컴퓨터를 켜면
+//     또 점이 떴습니다. 글마다 적지는 않습니다 — 「새 글 있나」 하나 보자고
+//     글 수만큼 줄을 늘릴 일은 아닙니다. 사람당 한 줄이면 됩니다.
+let newsSeenCache = null;
+async function newsSeenAt() {
+  if (newsSeenCache !== null) return newsSeenCache;
+  try {
+    const { data } = await sb.from('feed_seen').select('seen_at')
+      .eq('member_id', ME.id).eq('community_id', CID()).maybeSingle();
+    newsSeenCache = data ? data.seen_at : '';
+  } catch (_) { newsSeenCache = ''; }
+  return newsSeenCache;
+}
+async function newsMarkSeen() {
+  const now = new Date().toISOString();
+  newsSeenCache = now;
+  try {
+    await sb.from('feed_seen')
+      .upsert({ member_id: ME.id, community_id: CID(), seen_at: now }, { onConflict: 'member_id,community_id' });
+  } catch (_) {}
+}
 //  내가 볼 수 있는 피드에 안 본 글이 있나 (사이드바 점)
 let newsUnseen = 0;
 async function checkNewsUnseen() {
   if (!ME || isStudent()) { newsUnseen = 0; return; }
   try {
-    const since = newsSeenAt(null);
+    const since = await newsSeenAt();
     let q = sb.from('feed_posts').select('id', { count: 'exact', head: true })
       .eq('community_id', CID()).is('deleted_at', null).neq('author_id', ME.id);
     if (since) q = q.gt('created_at', since);
@@ -22488,7 +22513,7 @@ async function loadNewsPosts() {
     .eq('community_id', cid).is('deleted_at', null)
     .order('pinned', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(200);
+    .limit(NEWS_PAGE);
   //  ⚠️ 「전체」를 볼 때도 **내가 볼 수 있는 반**의 글만 섞어 보여 줍니다.
   //     서버가 이미 거르지만, 화면에서도 같은 뜻으로 물어야 전송량이 줍니다.
   if (newsFeed === null) {
@@ -22506,6 +22531,8 @@ async function loadNewsPosts() {
   if (seq !== _newsSeq) return;            // 그 사이 다른 반을 골랐다
   if (error) { renderNewsPage(error.message || String(error)); return; }
   newsPosts = data || [];
+  //  ③ 한 묶음을 꽉 채워 왔으면 더 있을 수 있습니다
+  newsMore = (data || []).length >= NEWS_PAGE;
 
   //  글쓰기 스위치
   //  ⚠️ undefined 를 .eq()/.is() 에 넘기면 엉뚱한 거르개가 됩니다.
@@ -22517,8 +22544,20 @@ async function loadNewsPosts() {
     newsCanPost = st ? !!st.parents_can_post : true;   // 설정이 없으면 열려 있습니다
   } catch (_) { newsCanPost = true; }
 
-  const ids = newsPosts.map(x => x.id);
-  newsCounts = {}; newsReadMap = {}; newsMyReads = new Set();
+  await loadNewsExtras(newsPosts, true);
+  if (seq !== _newsSeq) return;
+  renderNewsPage();
+  markNewsRead();
+  //  여기까지 봤습니다 — 사이드바 점을 끕니다
+  newsMarkSeen();
+  newsUnseen = 0;
+  paintNewsDot();
+}
+
+//  📥 글에 딸린 것들 — 댓글 수 · 읽음 · 공감
+async function loadNewsExtras(posts, reset) {
+  const ids = (posts || []).map(x => x.id);
+  if (reset) { newsCounts = {}; newsReadMap = {}; newsMyReads = new Set(); newsRx = {}; newsMyRx = {}; }
   if (ids.length) {
     try {
       const { data: cs } = await sb.from('feed_comments').select('post_id')
@@ -22532,14 +22571,46 @@ async function loadNewsPosts() {
         if (r.member_id === ME.id) newsMyReads.add(r.post_id);
       });
     } catch (_) {}
+    try {
+      const { data: rx } = await sb.from('feed_reactions').select('post_id,member_id,emoji').in('post_id', ids);
+      (rx || []).forEach(r => {
+        const m = (newsRx[r.post_id] = newsRx[r.post_id] || {});
+        m[r.emoji] = (m[r.emoji] || 0) + 1;
+        if (r.member_id === ME.id) newsMyRx[r.post_id] = r.emoji;
+      });
+    } catch (_) {}
   }
-  if (seq !== _newsSeq) return;
+}
+
+//  ③ [이전 소식 더 보기]
+async function loadOlderNews() {
+  if (newsMoreBusy || !newsMore || !newsPosts.length) return;
+  newsMoreBusy = true;
   renderNewsPage();
-  markNewsRead();
-  //  여기까지 봤습니다 — 사이드바 점을 끕니다
-  newsMarkSeen(null);
-  newsUnseen = 0;
-  paintNewsDot();
+  const oldest = newsPosts[newsPosts.length - 1].created_at;
+  let q = sb.from('feed_posts').select('*')
+    .eq('community_id', CID()).is('deleted_at', null)
+    .lt('created_at', oldest)
+    .order('created_at', { ascending: false })
+    .limit(NEWS_PAGE);
+  if (newsFeed === null) {
+    const mine = newsIsStaff() ? null : newsMyGids;
+    if (mine && mine.length) q = q.or(`group_id.is.null,group_id.in.(${mine.join(',')})`);
+    else if (mine) q = q.is('group_id', null);
+  } else {
+    q = q.or(`group_id.is.null,group_id.eq.${newsFeed}`);
+  }
+  const { data, error } = await q;
+  newsMoreBusy = false;
+  if (error) { showUploadToast(t('더 불러오지 못했어요','Could not load more')); renderNewsPage(); return; }
+  const more = data || [];
+  newsMore = more.length >= NEWS_PAGE;
+  //  ⚠️ 고정(공지)은 맨 위에 또 끼어 옵니다 — id 로 겹치는 것을 걸러 냅니다
+  const have = new Set(newsPosts.map(x => x.id));
+  const add = more.filter(x => !have.has(x.id));
+  newsPosts = newsPosts.concat(add);
+  await loadNewsExtras(add, false);
+  renderNewsPage();
 }
 
 //  📖 보이면 읽은 것으로 — 공지(가정통신문)만 셉니다.
@@ -22616,7 +22687,13 @@ function newsFeedHtml() {
       <div style="font-size:12px;line-height:1.7">${t('사진이나 소식을 올리면 여기에 쌓입니다.<br>카톡과 달리 사라지지 않아요.','Posts and photos stay here — they do not expire.')}</div>
     </div>`;
   }
-  return newsPosts.map(newsPostHtml).join('');
+  return newsPosts.map(newsPostHtml).join('') + (newsMore
+    ? `<div style="text-align:center;padding:6px 0 10px">
+        <button onclick="loadOlderNews()" ${newsMoreBusy ? 'disabled' : ''}
+          style="height:38px;padding:0 20px;border:1.5px solid var(--border);border-radius:11px;background:var(--surface);color:var(--ink2);font:700 13px var(--font);cursor:pointer">
+          ${newsMoreBusy ? t('불러오는 중…','Loading…') : '↑ ' + t('이전 소식 더 보기','Older posts')}</button>
+      </div>`
+    : `<div style="text-align:center;font-size:11.5px;color:var(--ink3);padding:8px 0 14px">${t('처음까지 다 봤어요','You have reached the beginning')}</div>`);
 }
 
 function newsPhotoGrid(photos, pid) {
@@ -22650,12 +22727,60 @@ function newsPostHtml(p) {
     </div>
     ${p.body ? `<div style="font-size:13.5px;color:var(--ink);line-height:1.75;white-space:pre-wrap;word-break:break-word">${escHtml(p.body)}</div>` : ''}
     ${newsPhotoGrid(p.photos, p.id)}
-    <div style="display:flex;align-items:center;gap:14px;margin-top:11px;padding-top:10px;border-top:1px solid var(--border)">
-      <span onclick="newsToggleComments('${escJs(p.id)}')" style="font:700 12.5px var(--font);color:var(--ink2);cursor:pointer">
+    <div style="display:flex;align-items:center;gap:9px;margin-top:11px;padding-top:10px;border-top:1px solid var(--border);flex-wrap:wrap">
+      ${newsRxHtml(p)}
+      <span onclick="newsToggleComments('${escJs(p.id)}')" style="margin-left:auto;font:700 12.5px var(--font);color:var(--ink2);cursor:pointer">
         💬 ${cmtN ? t(cmtN + '개', String(cmtN)) : t('댓글','Comment')}</span>
     </div>
+    ${newsRxOpen[p.id] ? `<div style="display:flex;gap:7px;margin-top:8px">
+      ${NEWS_EMOJI.map(e => `<span onclick="newsReact('${escJs(p.id)}','${e}')"
+        style="font-size:21px;cursor:pointer;padding:5px 9px;border-radius:10px;background:${newsMyRx[p.id]===e?'var(--asoft)':'var(--s2)'}">${e}</span>`).join('')}
+    </div>` : ''}
     ${newsOpen[p.id] ? newsCommentsHtml(p.id) : ''}
   </div>`;
+}
+
+//  ❤️ 공감 — 밴드에서 학부모 대부분은 댓글까지는 안 달고 공감만 누릅니다.
+//  ⚠️ 댓글만 있으면 반응이 뚝 끊깁니다. 「봤어요, 고맙습니다」 를 한 번
+//     누르게 해 주는 것이 참여를 가장 크게 늘립니다.
+let newsRxOpen = {};
+function newsRxHtml(p) {
+  const m = newsRx[p.id] || {};
+  const mine = newsMyRx[p.id] || '';
+  const chips = Object.entries(m).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1])
+    .map(([e, c]) => `<span onclick="newsReact('${escJs(p.id)}','${e}')"
+      style="display:inline-flex;align-items:center;gap:4px;font:700 12px var(--font);cursor:pointer;
+             padding:4px 10px;border-radius:99px;border:1.5px solid ${e === mine ? '#2a5298' : 'var(--border)'};
+             background:${e === mine ? 'var(--asoft)' : 'var(--surface)'};color:var(--ink)">${e} ${c}</span>`).join('');
+  return chips + `<span onclick="newsRxToggle('${escJs(p.id)}')"
+    style="font:700 12.5px var(--font);color:${mine ? 'var(--accent)' : 'var(--ink2)'};cursor:pointer">
+    ${mine ? mine + ' ' + t('공감함','Liked') : '🙂 ' + t('공감','Like')}</span>`;
+}
+function newsRxToggle(pid) { newsRxOpen[pid] = !newsRxOpen[pid]; renderNewsPage(); }
+
+async function newsReact(pid, emoji) {
+  if (!ME) return;
+  const was = newsMyRx[pid] || '';
+  const m = (newsRx[pid] = newsRx[pid] || {});
+  //  먼저 화면을 바꿉니다 — 누르고 한참 있다 바뀌면 또 누르게 됩니다.
+  if (was) m[was] = Math.max(0, (m[was] || 1) - 1);
+  if (was === emoji) { delete newsMyRx[pid]; }
+  else { m[emoji] = (m[emoji] || 0) + 1; newsMyRx[pid] = emoji; }
+  newsRxOpen[pid] = false;
+  renderNewsPage();
+  try {
+    if (was === emoji) {
+      await sb.from('feed_reactions').delete().eq('post_id', pid).eq('member_id', ME.id);
+    } else {
+      await sb.from('feed_reactions')
+        .upsert({ post_id: pid, member_id: ME.id, emoji }, { onConflict: 'post_id,member_id' });
+    }
+  } catch (_) {
+    //  서버가 막았으면 화면을 되돌립니다 — 눌린 채로 두면 눌렀다고 믿게 됩니다
+    showUploadToast(t('공감하지 못했어요','Could not react'));
+    await loadNewsExtras(newsPosts, true);
+    renderNewsPage();
+  }
 }
 
 function newsWhen(iso) {
@@ -22668,26 +22793,48 @@ function newsWhen(iso) {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+//  💬 댓글 — 답글(대댓글)까지 한 칸만 들어갑니다.
+//  ⚠️ 두 칸 세 칸 들어가면 휴대폰에서 글이 세로로 길쭉해져 못 읽습니다.
+//     밴드도 한 칸입니다.
+let newsReplyTo = {};        // postId → 답글 달 댓글 id
+function newsCmtRow(c, pid, depth) {
+  return `<div style="display:flex;gap:8px;padding:6px 0;${depth ? 'margin-left:18px;border-left:2px solid var(--border);padding-left:10px' : ''}">
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <span style="font:700 12px var(--font);color:var(--ink)">${escHtml(c.author_name || '')}</span>
+        <span style="font-size:11px;color:var(--ink3)">${newsWhen(c.created_at)}</span>
+        ${!depth ? `<span onclick="newsReply('${escJs(pid)}','${escJs(c.id)}')" style="font-size:11px;color:var(--accent);font-weight:700;cursor:pointer">${t('답글','Reply')}</span>` : ''}
+        ${(c.author_id === ME.id || newsIsStaff()) ? `<span onclick="newsDeleteComment('${escJs(c.id)}','${escJs(pid)}')" style="margin-left:auto;font-size:11px;color:var(--ink3);cursor:pointer">${t('지우기','Delete')}</span>` : ''}
+      </div>
+      <div style="font-size:13px;color:var(--ink);line-height:1.65;white-space:pre-wrap;word-break:break-word">${escHtml(c.body)}</div>
+    </div>
+  </div>`;
+}
 function newsCommentsHtml(pid) {
   const list = newsCmts[pid] || [];
+  const tops = list.filter(c => !c.parent_id);
+  const kids = (id) => list.filter(c => c.parent_id === id);
+  const to = newsReplyTo[pid];
+  const toName = to ? (list.find(c => c.id === to) || {}).author_name : '';
   return `<div style="margin-top:11px;border-top:1px solid var(--border);padding-top:11px">
-    ${list.map(c => `<div style="display:flex;gap:8px;padding:6px 0">
-      <div style="flex:1;min-width:0">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span style="font:700 12px var(--font);color:var(--ink)">${escHtml(c.author_name || '')}</span>
-          <span style="font-size:11px;color:var(--ink3)">${newsWhen(c.created_at)}</span>
-          ${(c.author_id === ME.id || newsIsStaff()) ? `<span onclick="newsDeleteComment('${escJs(c.id)}','${escJs(pid)}')" style="margin-left:auto;font-size:11px;color:var(--ink3);cursor:pointer">${t('지우기','Delete')}</span>` : ''}
-        </div>
-        <div style="font-size:13px;color:var(--ink);line-height:1.65;white-space:pre-wrap;word-break:break-word">${escHtml(c.body)}</div>
-      </div>
-    </div>`).join('') || `<div style="font-size:12px;color:var(--ink3);padding:4px 0 8px">${t('첫 댓글을 남겨 보세요','Be the first to comment')}</div>`}
+    ${tops.map(c => newsCmtRow(c, pid, 0) + kids(c.id).map(k => newsCmtRow(k, pid, 1)).join('')).join('')
+      || `<div style="font-size:12px;color:var(--ink3);padding:4px 0 8px">${t('첫 댓글을 남겨 보세요','Be the first to comment')}</div>`}
+    ${to ? `<div style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:11.5px;color:var(--ink2)">
+      <span>↳ ${escHtml(toName || '')} ${t('님에게 답글','reply')}</span>
+      <span onclick="newsReply('${escJs(pid)}',null)" style="color:var(--ink3);cursor:pointer">${t('취소','cancel')}</span></div>` : ''}
     <div style="display:flex;gap:7px;margin-top:8px">
-      <input id="news-c-${escAttr(pid)}" placeholder="${escAttr(t('댓글 쓰기','Write a comment'))}"
+      <input id="news-c-${escAttr(pid)}" placeholder="${escAttr(to ? t('답글 쓰기','Write a reply') : t('댓글 쓰기','Write a comment'))}"
         onkeydown="if(event.key==='Enter'){event.preventDefault();newsAddComment('${escJs(pid)}')}"
         style="flex:1;height:36px;padding:0 12px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);font:500 13px var(--font)">
       <button onclick="newsAddComment('${escJs(pid)}')" style="height:36px;padding:0 14px;border:none;border-radius:10px;background:#1d3a5f;color:#fff;font:700 12.5px var(--font);cursor:pointer">${t('남기기','Post')}</button>
     </div>
   </div>`;
+}
+function newsReply(pid, cid) {
+  newsReplyTo[pid] = cid || null;
+  renderNewsPage();
+  const el = document.getElementById('news-c-' + pid);
+  if (el) el.focus();
 }
 
 //  🖼️ 사진첩 — 이 피드에 올라온 사진이 **전부** 쌓입니다 (카톡은 만료됩니다)
@@ -22729,8 +22876,12 @@ async function newsAddComment(pid) {
   const body = (el && el.value || '').trim();
   if (!body || newsBusy) return;
   newsBusy = true;
+  //  ⚠️ 답글의 답글은 안 만듭니다 — 답글에 답글을 달면 그 **부모의 답글**로
+  //     답니다. 안 그러면 칸이 끝없이 들어가 휴대폰에서 못 읽습니다.
+  const to = newsReplyTo[pid] || null;
   const { data, error } = await sb.from('feed_comments').insert({
-    post_id: pid, community_id: CID(), body, author_id: ME.id, author_name: ME.name || '',
+    post_id: pid, community_id: CID(), body, parent_id: to,
+    author_id: ME.id, author_name: ME.name || '',
   }).select().single();
   newsBusy = false;
   //  ⚠️ RLS 가 막으면 오류 없이 빈손으로 옵니다 — 꼭 봅니다
@@ -22740,6 +22891,7 @@ async function newsAddComment(pid) {
   }
   (newsCmts[pid] = newsCmts[pid] || []).push(data);
   newsCounts[pid] = (newsCounts[pid] || 0) + 1;
+  newsReplyTo[pid] = null;
   renderNewsPage();
 }
 
@@ -22873,13 +23025,19 @@ function newsRenderCompose() {
 
     <textarea id="news-body" rows="5" placeholder="${escAttr(t('무슨 일이 있었나요?','What happened?'))}" style="${inp};resize:vertical;line-height:1.7">${escHtml(d.body)}</textarea>
 
+    ${!d.photos.length ? `<div onclick="newsSnap();document.getElementById('news-file').click()"
+      style="margin-top:10px;border:2px dashed var(--border);border-radius:12px;padding:22px 14px;text-align:center;cursor:pointer;background:var(--s2)">
+      <div style="font-size:28px;margin-bottom:5px">🖼️</div>
+      <div style="font:700 13px var(--font);color:var(--ink2)">${t('사진 넣기','Add photos')}</div>
+      <div style="font-size:11px;color:var(--ink3);margin-top:3px">${t('여러 장 한꺼번에 고를 수 있어요','Pick several at once')}</div>
+    </div>` : ''}
     ${d.photos.length ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px">
       ${d.photos.map((ph,i)=>`<div style="position:relative"><img src="${escAttr(ph.url)}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block">
         <span onclick="newsSnap();newsDropPhoto(${i})" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:#c0492e;color:#fff;font:700 13px var(--font);display:flex;align-items:center;justify-content:center;cursor:pointer">×</span></div>`).join('')}
     </div>` : ''}
 
     <div style="display:flex;align-items:center;gap:9px;margin-top:11px;flex-wrap:wrap">
-      <button onclick="newsSnap();document.getElementById('news-file').click()" style="height:34px;padding:0 13px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink2);font:700 12.5px var(--font);cursor:pointer">🖼️ ${t('사진','Photos')}</button>
+      ${d.photos.length ? `<button onclick="newsSnap();document.getElementById('news-file').click()" style="height:34px;padding:0 13px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink2);font:700 12.5px var(--font);cursor:pointer">🖼️ ${t('사진 더','More photos')}</button>` : ''}
       <input id="news-file" type="file" accept="image/*" multiple style="display:none" onchange="newsPickPhotos(this.files)">
       ${newsIsStaff() && d.kind === 'notice' ? `<label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="checkbox" ${d.important?'checked':''} onchange="newsSnap();newsDraftSet('important', this.checked)" style="margin:0">
