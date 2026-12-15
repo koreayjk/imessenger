@@ -243,11 +243,12 @@ Deno.serve(async (req) => {
   const auth = req.headers.get('Authorization') ?? '';
   if (!auth) return json({ error: '로그인이 필요합니다' }, 401);
 
-  let body: { message_id?: string; check?: boolean; sync?: boolean; call_id?: string };
+  let body: { message_id?: string; check?: boolean; sync?: boolean; call_id?: string; feed_post_id?: string };
   try { body = await req.json(); } catch { return json({ error: '잘못된 요청' }, 400); }
   const messageId = String(body.message_id ?? '');
   const callId = String(body.call_id ?? '');
-  if (!messageId && !callId && !body.check && !body.sync) {
+  const feedId = String(body.feed_post_id ?? '');
+  if (!messageId && !callId && !feedId && !body.check && !body.sync) {
     return json({ error: 'message_id 가 없습니다' }, 400);
   }
 
@@ -465,6 +466,90 @@ Deno.serve(async (req) => {
     }));
     if (cDead.length) await admin.from('push_subscriptions').delete().in('id', cDead);
     return json({ sent: cSent, removed: cDead.length });
+  }
+
+
+  // ── 📣 가정통신문 알림 ({ feed_post_id }) ─────────────────────────
+  //  소식(feed_posts)의 **가정통신문 중 「중요」 를 켠 것만** 울립니다.
+  //
+  //  ⚠️ 밴드를 쓰는 미국 학부모들이 가장 많이 한 불평이 「알림이 거슬린다」
+  //     였습니다. 올리는 글마다 울리면 똑같아집니다. 그래서 여기는
+  //     important = true 인 가정통신문만 통과시킵니다.
+  //  ⚠️ 쓴 사람만 자기 글의 알림을 쏠 수 있습니다. 아니면 아무나 남의 글
+  //     번호로 학부모 전체에게 알림을 뿌릴 수 있습니다.
+  //  ⚠️ 받는 사람은 **그 반 학부모**뿐입니다. group_id 가 없으면 공동체
+  //     전체 학부모입니다. 반을 안 가리면 남의 반 공지가 울립니다.
+  //  ⚠️ 10분이 지난 글은 안 울립니다 — 지난 공지 번호로 뒤늦게 울리지 못하게.
+  if (feedId) {
+    const { data: post } = await admin.from('feed_posts')
+      .select('id,community_id,group_id,kind,title,body,important,author_id,author_name,created_at,deleted_at')
+      .eq('id', feedId).maybeSingle();
+    if (!post) return json({ error: '글을 찾을 수 없습니다' }, 404);
+    if (post.author_id !== uid) return json({ error: '이 글을 쓴 사람이 아닙니다' }, 403);
+    if (post.deleted_at) return json({ sent: 0, skipped: 'deleted' });
+    if (post.kind !== 'notice' || !post.important) return json({ sent: 0, skipped: 'not-important' });
+    if (Date.now() - new Date(String(post.created_at)).getTime() > 600_000) {
+      return json({ sent: 0, skipped: 'stale' });
+    }
+
+    //  받는 사람 — 그 반 학부모 (반이 없으면 공동체 전체 학부모)
+    let parentIds: string[] = [];
+    const { data: allParents } = await admin.from('members')
+      .select('id').eq('community_id', post.community_id)
+      .eq('status', 'approved').eq('community_role', 'parent');
+    parentIds = (allParents ?? []).map((m) => String(m.id));
+    if (post.group_id) {
+      const { data: kids } = await admin.from('members')
+        .select('id').eq('group_id', post.group_id);
+      const kidIds = (kids ?? []).map((k) => String(k.id));
+      if (!kidIds.length) return json({ sent: 0, skipped: 'no-students' });
+      const { data: links } = await admin.from('student_parents')
+        .select('parent_id').in('student_id', kidIds);
+      const ok = new Set((links ?? []).map((x) => String(x.parent_id)));
+      parentIds = parentIds.filter((id) => ok.has(id));
+    }
+    parentIds = parentIds.filter((id) => id !== uid);     // 쓴 사람에게는 안 울립니다
+    if (!parentIds.length) return json({ sent: 0 });
+
+    const { data: fSubs } = await admin.from('push_subscriptions').select('*').in('member_id', parentIds);
+    if (!fSubs || !fSubs.length) return json({ sent: 0 });
+    if (HAS_WEB) webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
+
+    const fTitle = '✉️ ' + String(post.title ?? '가정통신문');
+    const fBody = String(post.body ?? '').slice(0, 120);
+    let fSent = 0;
+    const fDead: string[] = [];
+    await Promise.all(fSubs.map(async (s) => {
+      if (!s.enabled) return;
+      if (s.kind === 'ios_voip') return;                  // 전화 전용 통로입니다
+      if (s.kind === 'ios') {
+        if (!HAS_IOS) return;
+        try {
+          const r = await apnsSend(String(s.endpoint), {
+            aps: { alert: { title: fTitle, body: fBody }, sound: 'default' },
+            feedPostId: post.id,
+          });
+          if (r === true) fSent++;
+          else if (r === 'dead') fDead.push(String(s.id));
+        } catch (e) { console.error('📣 APNs 던짐', String(e)); }
+        return;
+      }
+      if (!HAS_WEB || !s.p256dh || !s.auth) return;
+      try {
+        await webpush.sendNotification(
+          { endpoint: String(s.endpoint), keys: { p256dh: String(s.p256dh), auth: String(s.auth) } },
+          JSON.stringify({ title: fTitle, body: fBody, tag: 'tcs-feed-' + post.id, feedPostId: post.id }),
+          //  전화와 달리 급하지 않습니다. 늦게 받아도 뜻이 있으니 하루를 둡니다.
+          { TTL: 86400, urgency: 'normal' },
+        );
+        fSent++;
+      } catch (e) {
+        const code = (e as { statusCode?: number })?.statusCode ?? 0;
+        if (code === 404 || code === 410) fDead.push(String(s.id));
+      }
+    }));
+    if (fDead.length) await admin.from('push_subscriptions').delete().in('id', fDead);
+    return json({ sent: fSent, removed: fDead.length });
   }
 
   // ── 🔎 시험 ({ check: true }) ──────────────────────────────────────
