@@ -1143,6 +1143,13 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .fade { animation: fadeIn .2s var(--ease-out); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 
+/*  📣 소식 사진 격자 — 칸 수를 --c 로 받습니다.
+    ⚠️ 위쪽 좁은화면 규칙이 [style*="grid-template-columns:repeat(3"] 를 잡아
+       3칸을 2칸으로 줄입니다. 보통 칸에는 맞지만 **사진은 3장씩**이 맞습니다
+       (3장일 때 2칸이면 오른쪽 아래가 휑하게 빕니다 — 화면을 보고 알았습니다).
+       inline 에 repeat(...) 를 안 적으면 그 규칙이 안 잡습니다. */
+.news-ph { grid-template-columns: repeat(var(--c, 3), 1fr); }
+
 /* IM노트: 왼쪽 노트북 목록 + 오른쪽 본문 */
 .note-side-btn { display: none; }
 .note-back-btn { display: none; }
@@ -1439,6 +1446,10 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
     <div class="sb-btn" id="sb-reading" onclick="setMode('reading')" title="Triple School" style="display:none">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
       <span>Triple School</span>
+    </div>
+    <div class="sb-btn" id="sb-news" onclick="setMode('news')" title="소식" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+      <span>소식</span>
     </div>
     <div class="sb-btn" id="sb-note" onclick="setMode('note')" title="IM노트">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h9.5L19 8v12.5H5z"/><path d="M14 3.5V8h5M8.5 12.5h7M8.5 16h4.5"/></svg>
@@ -1755,6 +1766,9 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
 
     <!-- 개선 제안 게시판 (전역 · 모든 사용자) -->
     <!-- 자료실 (구글 드라이브 연동) -->
+    <div id="news-view" style="display:none;flex-direction:column;height:100%;background:var(--bg)">
+      <div id="news-main" style="flex:1;overflow:auto"></div>
+    </div>
     <div id="note-view" style="display:none;flex-direction:column;height:100%;background:var(--bg)">
       <div style="min-height:56px;padding:9px 24px;display:flex;align-items:center;gap:10px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap">
         <div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2a5298,#1d3a5f);display:flex;align-items:center;justify-content:center;font-size:16px">📝</div>
@@ -4617,6 +4631,7 @@ function applySidebarRoles() {
   show('sb-store',    canAccessSchool());          // 매점 현황
   show('sb-approval', canAccessSchool());          // 전자결재
   show('sb-drive',    !isParent());                // 📁 자료실 — 학부모에게는 안 보입니다
+  show('sb-news',     !isStudent());               // 📣 소식 — 학부모·교직원 (학생 제외)
   show('sb-improve',  canUseImprove());            // 개선창 — 간사 이상만
   show('sb-reading',  false);                      // 단독 Triple School 은 숨김 (TCS 하위 탭으로)
 }
@@ -5207,6 +5222,9 @@ function setMode(m, opts) {
   //  — 아이 기록이 아니라 공동체 자료라서요. (사이드바에는 안 보이지만
   //  새로고침 복원(last_mode)으로 들어올 수 있어 여기서도 막습니다)
   if (m === 'drive' && isParent()) m = 'home';
+  //  📣 소식은 학부모와 교직원의 자리입니다. 학생은 채팅으로 이야기합니다.
+  //  (사이드바에 안 보여도 새로고침 복원으로 들어올 수 있어 여기서도 막습니다)
+  if (m === 'news' && isStudent()) m = 'home';
   if (m !== 'chat' && currentChannel) sweepEmptyDm(currentChannel);
   //  역할이 바뀌었거나 공동체를 옮겼을 수 있다 — 단추를 다시 맞춘다
   try { applySidebarRoles(); } catch (_) {}
@@ -5214,7 +5232,7 @@ function setMode(m, opts) {
   sessionStorage.setItem('last_mode', m);   // 새로고침 시 현재 페이지 복원용 (early return 전에 저장)
   // 화면 전환 시 대화방 전체화면 해제(하단 탭바 복귀) — 대화 열면 openChannel이 다시 설정
   document.body.classList.remove('in-chat');
-  ['chat','prayer','home','calendar','admin','school','ops','allowance','store','approval','improve','drive','note','child'].forEach(x => {
+  ['chat','prayer','home','calendar','admin','school','ops','allowance','store','approval','improve','drive','note','child','news'].forEach(x => {
     const el = document.getElementById('sb-'+x);
     if (!el) return;
     el.classList.toggle('active', x===m);
@@ -5225,6 +5243,8 @@ function setMode(m, opts) {
   });
   document.getElementById('chat-view').style.display = m==='chat' ? 'flex' : 'none';
   document.getElementById('prayer-view').style.display = m==='prayer' ? 'flex' : 'none';
+  document.getElementById('news-view').style.display = m==='news' ? 'flex' : 'none';
+  if (m === 'news') go(() => { renderNewsPage(); loadNews(); });
   document.getElementById('home-view').style.display = m==='home' ? 'flex' : 'none';
   document.getElementById('calendar-view').style.display = m==='calendar' ? 'flex' : 'none';
   document.getElementById('allowance-view').style.display = m==='allowance' ? 'flex' : 'none';
@@ -5261,7 +5281,7 @@ function setMode(m, opts) {
   if (m !== 'chat') { try { closeRightPanelMobile(); } catch (_) {} }
 
   const panel = document.getElementById('panel');
-  if (m === 'home' || m === 'calendar' || m === 'admin' || m === 'tcs' || m === 'mock' || m === 'reading' || m === 'memory' || m === 'profile' || m === 'school' || m === 'ops' || m === 'allowance' || m === 'deposit' || m === 'mytt' || m === 'leave' || m === 'bookreport' || m === 'review' || m === 'gishome' || m === 'store' || m === 'approval' || m === 'improve' || m === 'drive' || m === 'note' || m === 'child') {
+  if (m === 'home' || m === 'calendar' || m === 'admin' || m === 'tcs' || m === 'mock' || m === 'reading' || m === 'memory' || m === 'profile' || m === 'school' || m === 'ops' || m === 'allowance' || m === 'deposit' || m === 'mytt' || m === 'leave' || m === 'bookreport' || m === 'review' || m === 'gishome' || m === 'store' || m === 'approval' || m === 'improve' || m === 'drive' || m === 'note' || m === 'child' || m === 'news') {
     panel.style.display = 'none';
   } else {
     panel.style.display = 'flex';
@@ -5304,7 +5324,7 @@ function setMode(m, opts) {
     mytt:t('내 시간표','My Timetable'), leave:t('출결 신청','Leave Request'), bookreport:t('독후감','Book Report'),
     review:t('활동 후기','Activity Log'), profile:t('내 프로필','My Profile'), gishome:t('생기부 홈','Records Home'),
     store:t('매점 현황','Store'), approval:t('전자결재','Approvals'), improve:t('개선창','Ideas'),
-    drive:t('자료실','Files'), note:t('IM노트','IM Notes')
+    drive:t('자료실','Files'), note:t('IM노트','IM Notes'), news:t('소식','News')
   }[m] || m;
 }
 
@@ -22341,6 +22361,587 @@ async function uploadFileGetMeta(file) {
   };
 }
 
+
+
+// ══════════════════════════════════════════════════════════════════
+//  📣 소식 — 학부모 반별 피드 (카톡 그룹톡 대신)
+//
+//   선교사님: 「원래 카톡에서 그룹톡으로 사진올리고 같이 답변달고 하긴해.
+//              근데 카톡은 없어지니깐 그걸 밴드처럼 만들어서 TCS에 넣으려고
+//              하는거야. 하지만 학부모끼리는 말 하게」
+//
+//   카톡의 「없어진다」는 두 가지입니다 —
+//     ① 사진이 만료돼서 몇 달 뒤엔 못 봅니다
+//     ② 글이 위로 흘러가서 지난 공지를 못 찾습니다
+//   그래서 여기 핵심은 **쌓이는 것** 입니다. 사진첩 탭이 그래서 있습니다.
+//
+//   ⚠️ 남의 반이 안 보이는 것은 **서버가** 지킵니다 (feed_can_read).
+//      아래 화면 코드도 같은 조건으로 거르지만, 믿는 쪽은 서버입니다.
+//      둘 다 고칠 때는 같이 고치세요 — db/소식_DB설치.sql
+//   ⚠️ 학부모의 반은 따로 입력하지 않습니다. **아이를 통해** 끌어옵니다.
+//      아이에게 반이 안 정해져 있으면 그 학부모는 「전체」만 봅니다.
+// ══════════════════════════════════════════════════════════════════
+let newsFeed    = undefined;   // 지금 보는 피드: undefined=아직, null=전체, uuid=그 반
+let newsTab     = 'feed';      // 'feed' | 'album'
+let newsPosts   = [];
+let newsGroups  = [];          // [{id,name}] 내가 볼 수 있는 반
+let newsMyGids  = [];          // 내 아이들의 반
+let newsCounts  = {};          // postId → 댓글수
+let newsOpen    = {};          // postId → 댓글 펼침
+let newsCmts    = {};          // postId → 댓글들
+let newsReadMap = {};          // postId → 읽은 사람 수 (교직원만)
+let newsMyReads = new Set();
+let newsCanPost = true;
+let newsBusy    = false;
+//  ⚠️ 나중에 부른 쪽이 화면의 주인입니다. 안 그러면 반을 빠르게 바꿀 때
+//     먼저 부른 것이 늦게 와서 **엉뚱한 반**을 덮어씁니다. 댓글 수도 두 번
+//     세어집니다 (화면에서 2개가 4개로 보여 알았습니다).
+let _newsSeq    = 0;
+let newsDraft   = null;        // 쓰는 중인 글
+
+const newsIsStaff = () => !!ME && ['super_admin','community_admin','vice_admin','admin_officer','teacher','staff'].includes(ME.community_role);
+
+//  내가 볼 수 있는 피드들 — 맨 앞은 늘 「전체」
+function newsFeedList() {
+  const all = [{ id: null, name: t('전체','Everyone') }];
+  const mine = newsIsStaff() ? newsGroups : newsGroups.filter(g => newsMyGids.includes(g.id));
+  return all.concat(mine);
+}
+
+async function loadNews() {
+  if (!ME) return;
+  try {
+    //  반 이름
+    const { data: gs } = await sb.from('student_groups').select('id,name,sort')
+      .eq('community_id', CID()).order('sort').order('name');
+    newsGroups = gs || [];
+
+    //  내 아이들의 반 (학부모) — 아이를 통해 끌어옵니다
+    if (isParent()) {
+      const { data: sp } = await sb.from('student_parents').select('student_id').eq('parent_id', ME.id);
+      const ids = (sp || []).map(x => x.student_id);
+      if (ids.length) {
+        const { data: kids } = await sb.from('members').select('id,group_id').in('id', ids);
+        newsMyGids = [...new Set((kids || []).map(k => k.group_id).filter(Boolean))];
+      } else newsMyGids = [];
+    } else newsMyGids = newsGroups.map(g => g.id);
+
+    //  처음 들어오면: 아이 반이 하나면 그 반, 아니면 전체
+    if (newsFeed === undefined) newsFeed = (isParent() && newsMyGids.length === 1) ? newsMyGids[0] : null;
+
+    await loadNewsPosts();
+  } catch (e) {
+    newsPosts = [];
+    renderNewsPage(String((e && e.message) || e));
+  }
+}
+
+async function loadNewsPosts() {
+  const seq = ++_newsSeq;
+  const cid = CID();
+  let q = sb.from('feed_posts').select('*')
+    .eq('community_id', cid).is('deleted_at', null)
+    .order('pinned', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(200);
+  //  ⚠️ 「전체」를 볼 때도 **내가 볼 수 있는 반**의 글만 섞어 보여 줍니다.
+  //     서버가 이미 거르지만, 화면에서도 같은 뜻으로 물어야 전송량이 줍니다.
+  if (newsFeed === null) {
+    const mine = newsIsStaff() ? null : newsMyGids;
+    if (mine && mine.length) q = q.or(`group_id.is.null,group_id.in.(${mine.join(',')})`);
+    else if (mine) q = q.is('group_id', null);
+  } else {
+    //  ⚠️ 반을 골라 봐도 **전체 공지는 늘 보여야 합니다.**
+    //     eq('group_id', 반) 만 하면 공동체 전체 가정통신문이 빠집니다 —
+    //     묻히지 말라고 만든 자리에서 바로 묻힙니다. (처음에 그렇게 짰다가
+    //     화면을 눈으로 보고 알았습니다)
+    q = q.or(`group_id.is.null,group_id.eq.${newsFeed}`);
+  }
+  const { data, error } = await q;
+  if (seq !== _newsSeq) return;            // 그 사이 다른 반을 골랐다
+  if (error) { renderNewsPage(error.message || String(error)); return; }
+  newsPosts = data || [];
+
+  //  글쓰기 스위치
+  //  ⚠️ undefined 를 .eq()/.is() 에 넘기면 엉뚱한 거르개가 됩니다.
+  //     '전체'(group_id 없음) 와 '어떤 반' 은 묻는 법이 다릅니다 — 갈라서 씁니다.
+  try {
+    let sq = sb.from('feed_settings').select('parents_can_post').eq('community_id', cid);
+    sq = (newsFeed === null) ? sq.is('group_id', null) : sq.eq('group_id', newsFeed);
+    const { data: st } = await sq.maybeSingle();
+    newsCanPost = st ? !!st.parents_can_post : true;   // 설정이 없으면 열려 있습니다
+  } catch (_) { newsCanPost = true; }
+
+  const ids = newsPosts.map(x => x.id);
+  newsCounts = {}; newsReadMap = {}; newsMyReads = new Set();
+  if (ids.length) {
+    try {
+      const { data: cs } = await sb.from('feed_comments').select('post_id')
+        .in('post_id', ids).is('deleted_at', null);
+      (cs || []).forEach(c => { newsCounts[c.post_id] = (newsCounts[c.post_id] || 0) + 1; });
+    } catch (_) {}
+    try {
+      const { data: rs } = await sb.from('feed_reads').select('post_id,member_id').in('post_id', ids);
+      (rs || []).forEach(r => {
+        newsReadMap[r.post_id] = (newsReadMap[r.post_id] || 0) + 1;
+        if (r.member_id === ME.id) newsMyReads.add(r.post_id);
+      });
+    } catch (_) {}
+  }
+  if (seq !== _newsSeq) return;
+  renderNewsPage();
+  markNewsRead();
+}
+
+//  📖 보이면 읽은 것으로 — 공지(가정통신문)만 셉니다.
+//  ⚠️ 보통 글까지 세면 「누가 읽었나」가 서로 압박이 됩니다. 공지만 셉니다.
+async function markNewsRead() {
+  if (!ME) return;
+  const todo = newsPosts.filter(p => p.kind === 'notice' && !newsMyReads.has(p.id));
+  if (!todo.length) return;
+  try {
+    await sb.from('feed_reads').upsert(
+      todo.map(p => ({ post_id: p.id, member_id: ME.id })), { onConflict: 'post_id,member_id' });
+    todo.forEach(p => { newsMyReads.add(p.id); newsReadMap[p.id] = (newsReadMap[p.id] || 0) + 1; });
+  } catch (_) {}
+}
+
+function newsFeedName(gid) {
+  if (gid === null || gid === undefined) return t('전체','Everyone');
+  const g = newsGroups.find(x => x.id === gid);
+  return g ? g.name : t('반','Class');
+}
+
+// ── 화면 ──────────────────────────────────────────────────────────
+function renderNewsPage(err) {
+  const main = document.getElementById('news-main');
+  if (!main) return;
+  if (err) {
+    main.innerHTML = `<div style="max-width:560px;margin:40px auto;background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:22px">
+      <div style="font:800 15px var(--font);color:var(--ink);margin-bottom:8px">${t('소식을 불러오지 못했어요','Could not load News')}</div>
+      <div style="font-size:12.5px;color:var(--ink2);line-height:1.7">${t('아직 설치가 안 됐을 수 있어요. Supabase → SQL Editor 에서 <b>db/소식_DB설치.sql</b> 을 한 번 실행해 주세요.','The tables may not be installed yet. Run <b>db/소식_DB설치.sql</b> once.')}</div>
+      <div style="margin-top:10px;font-size:11.5px;color:var(--ink3);word-break:break-all">${escHtml(err)}</div>
+    </div>`;
+    return;
+  }
+  const feeds = newsFeedList();
+  const canWrite = newsIsStaff() || newsCanPost;
+
+  const chip = (f) => {
+    const on = (f.id || null) === (newsFeed || null);
+    return `<button onclick="newsPick(${f.id ? `'${escJs(f.id)}'` : 'null'})"
+      style="height:34px;padding:0 15px;border:1.5px solid ${on ? '#2a5298' : 'var(--border)'};border-radius:99px;cursor:pointer;
+             background:${on ? 'var(--asoft)' : 'var(--surface)'};color:var(--ink);font:${on ? '800' : '600'} 13px var(--font);white-space:nowrap">
+      ${escHtml(f.name)}</button>`;
+  };
+  const tab = (k, label) => `<button onclick="newsSetTab('${k}')"
+    style="height:34px;padding:0 16px;border:none;border-bottom:2.5px solid ${newsTab===k ? '#1d3a5f' : 'transparent'};
+           background:transparent;cursor:pointer;color:${newsTab===k ? 'var(--ink)' : 'var(--ink3)'};font:${newsTab===k ? '800' : '600'} 13.5px var(--font)">${label}</button>`;
+
+  main.innerHTML = `<div style="max-width:720px;margin:0 auto;padding:16px 14px 70px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+      <div style="font:800 19px var(--font);color:var(--ink)">📣 ${t('소식','News')}</div>
+      ${newsIsStaff() ? `<button onclick="newsOpenSettings()" title="${escAttr(t('설정','Settings'))}"
+        style="height:30px;width:30px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);cursor:pointer;font-size:13px">⚙️</button>` : ''}
+      ${canWrite ? `<button onclick="newsCompose()" style="margin-left:auto;height:36px;padding:0 16px;border:none;border-radius:10px;background:#1d3a5f;color:#fff;font:800 13.5px var(--font);cursor:pointer">✏️ ${t('글쓰기','Write')}</button>` : ''}
+    </div>
+
+    ${feeds.length > 1 ? `<div style="display:flex;gap:7px;overflow-x:auto;padding-bottom:10px">${feeds.map(chip).join('')}</div>` : ''}
+
+    <div style="display:flex;gap:4px;border-bottom:1.5px solid var(--border);margin-bottom:14px">
+      ${tab('feed', t('소식','Posts'))}${tab('album', '🖼️ ' + t('사진첩','Photos'))}
+    </div>
+
+    ${!canWrite && isParent() ? `<div style="font-size:11.5px;color:var(--ink3);background:var(--s2);border-radius:9px;padding:8px 11px;margin-bottom:12px">
+      ${t('이 피드는 지금 읽기 전용이에요. 궁금한 점은 선생님께 1:1 로 여쭤 보세요.','This feed is read-only right now.')}</div>` : ''}
+
+    ${newsTab === 'album' ? newsAlbumHtml() : newsFeedHtml()}
+  </div>`;
+}
+
+function newsFeedHtml() {
+  if (!newsPosts.length) {
+    return `<div style="text-align:center;color:var(--ink3);padding:56px 20px">
+      <div style="font-size:40px;opacity:.5;margin-bottom:12px">📣</div>
+      <div style="font:700 14px var(--font);color:var(--ink2);margin-bottom:5px">${t('아직 소식이 없어요','No news yet')}</div>
+      <div style="font-size:12px;line-height:1.7">${t('사진이나 소식을 올리면 여기에 쌓입니다.<br>카톡과 달리 사라지지 않아요.','Posts and photos stay here — they do not expire.')}</div>
+    </div>`;
+  }
+  return newsPosts.map(newsPostHtml).join('');
+}
+
+function newsPhotoGrid(photos, pid) {
+  if (!photos || !photos.length) return '';
+  const n = photos.length;
+  const cols = n === 1 ? 1 : (n === 2 || n === 4 ? 2 : 3);
+  return `<div class="news-ph" style="display:grid;--c:${cols};gap:4px;margin-top:10px;border-radius:12px;overflow:hidden">
+    ${photos.slice(0, 9).map((ph, i) => `<img src="${escAttr(ph.url)}" loading="lazy"
+      onclick="newsZoom('${escJs(pid)}',${i})"
+      style="width:100%;${n===1 ? 'max-height:420px' : 'aspect-ratio:1'};object-fit:cover;cursor:zoom-in;display:block;background:var(--s2)">`).join('')}
+  </div>`;
+}
+
+function newsPostHtml(p) {
+  const mine = p.author_id === ME.id;
+  const isNotice = p.kind === 'notice';
+  const cmtN = newsCounts[p.id] || 0;
+  const when = newsWhen(p.created_at);
+  return `<div style="background:var(--surface);border:1.5px solid ${isNotice ? '#C9A227' : 'var(--border)'};border-radius:14px;padding:15px 16px;margin-bottom:12px">
+    ${isNotice ? `<div style="display:flex;align-items:center;gap:7px;margin-bottom:8px;flex-wrap:wrap">
+      <span style="font:800 11px var(--font);color:#fff;background:#C9A227;padding:3px 10px;border-radius:99px">✉️ ${t('가정통신문','Notice')}</span>
+      ${p.important ? `<span style="font:800 11px var(--font);color:#fff;background:#c0492e;padding:3px 10px;border-radius:99px">${t('중요','Important')}</span>` : ''}
+      ${newsIsStaff() ? `<span onclick="newsShowReaders('${escJs(p.id)}')" style="margin-left:auto;font:700 11.5px var(--font);color:var(--accent);cursor:pointer">👀 ${t((newsReadMap[p.id]||0) + '명 읽음', (newsReadMap[p.id]||0) + ' read')}</span>` : ''}
+    </div>` : ''}
+    ${isNotice && p.title ? `<div style="font:800 16px var(--font);color:var(--ink);margin-bottom:6px">${escHtml(p.title)}</div>` : ''}
+    <div style="display:flex;align-items:center;gap:7px;margin-bottom:8px;flex-wrap:wrap">
+      <span style="font:700 12.5px var(--font);color:var(--ink)">${escHtml(p.author_name || '')}</span>
+      <span style="font-size:11.5px;color:var(--ink3)">${when}${p.group_id ? ' · ' + escHtml(newsFeedName(p.group_id)) : ' · ' + t('전체','Everyone')}</span>
+      ${(mine || newsIsStaff()) ? `<span onclick="newsDelete('${escJs(p.id)}')" style="margin-left:auto;font-size:11.5px;color:var(--ink3);cursor:pointer">${t('지우기','Delete')}</span>` : ''}
+    </div>
+    ${p.body ? `<div style="font-size:13.5px;color:var(--ink);line-height:1.75;white-space:pre-wrap;word-break:break-word">${escHtml(p.body)}</div>` : ''}
+    ${newsPhotoGrid(p.photos, p.id)}
+    <div style="display:flex;align-items:center;gap:14px;margin-top:11px;padding-top:10px;border-top:1px solid var(--border)">
+      <span onclick="newsToggleComments('${escJs(p.id)}')" style="font:700 12.5px var(--font);color:var(--ink2);cursor:pointer">
+        💬 ${cmtN ? t(cmtN + '개', String(cmtN)) : t('댓글','Comment')}</span>
+    </div>
+    ${newsOpen[p.id] ? newsCommentsHtml(p.id) : ''}
+  </div>`;
+}
+
+function newsWhen(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date();
+  const mins = Math.round((now - d) / 60000);
+  if (mins < 1) return t('방금','just now');
+  if (mins < 60) return t(mins + '분 전', mins + 'm');
+  if (mins < 60 * 24) return t(Math.floor(mins / 60) + '시간 전', Math.floor(mins / 60) + 'h');
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function newsCommentsHtml(pid) {
+  const list = newsCmts[pid] || [];
+  return `<div style="margin-top:11px;border-top:1px solid var(--border);padding-top:11px">
+    ${list.map(c => `<div style="display:flex;gap:8px;padding:6px 0">
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span style="font:700 12px var(--font);color:var(--ink)">${escHtml(c.author_name || '')}</span>
+          <span style="font-size:11px;color:var(--ink3)">${newsWhen(c.created_at)}</span>
+          ${(c.author_id === ME.id || newsIsStaff()) ? `<span onclick="newsDeleteComment('${escJs(c.id)}','${escJs(pid)}')" style="margin-left:auto;font-size:11px;color:var(--ink3);cursor:pointer">${t('지우기','Delete')}</span>` : ''}
+        </div>
+        <div style="font-size:13px;color:var(--ink);line-height:1.65;white-space:pre-wrap;word-break:break-word">${escHtml(c.body)}</div>
+      </div>
+    </div>`).join('') || `<div style="font-size:12px;color:var(--ink3);padding:4px 0 8px">${t('첫 댓글을 남겨 보세요','Be the first to comment')}</div>`}
+    <div style="display:flex;gap:7px;margin-top:8px">
+      <input id="news-c-${escAttr(pid)}" placeholder="${escAttr(t('댓글 쓰기','Write a comment'))}"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();newsAddComment('${escJs(pid)}')}"
+        style="flex:1;height:36px;padding:0 12px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);font:500 13px var(--font)">
+      <button onclick="newsAddComment('${escJs(pid)}')" style="height:36px;padding:0 14px;border:none;border-radius:10px;background:#1d3a5f;color:#fff;font:700 12.5px var(--font);cursor:pointer">${t('남기기','Post')}</button>
+    </div>
+  </div>`;
+}
+
+//  🖼️ 사진첩 — 이 피드에 올라온 사진이 **전부** 쌓입니다 (카톡은 만료됩니다)
+function newsAlbumHtml() {
+  const all = [];
+  newsPosts.forEach(p => (p.photos || []).forEach((ph, i) => all.push({ ...ph, pid: p.id, i, at: p.created_at })));
+  if (!all.length) {
+    return `<div style="text-align:center;color:var(--ink3);padding:56px 20px">
+      <div style="font-size:40px;opacity:.5;margin-bottom:12px">🖼️</div>
+      <div style="font:700 14px var(--font);color:var(--ink2);margin-bottom:5px">${t('아직 사진이 없어요','No photos yet')}</div>
+      <div style="font-size:12px;line-height:1.7">${t('소식에 올린 사진이 여기에 저절로 쌓여요.','Photos from posts collect here automatically.')}</div>
+    </div>`;
+  }
+  return `<div style="font-size:11.5px;color:var(--ink3);margin-bottom:9px">${t(all.length + '장', all.length + ' photos')}</div>
+    <div class="news-ph" style="display:grid;--c:3;gap:4px">
+      ${all.map(ph => `<img src="${escAttr(ph.url)}" loading="lazy" onclick="newsZoom('${escJs(ph.pid)}',${ph.i})"
+        style="width:100%;aspect-ratio:1;object-fit:cover;cursor:zoom-in;display:block;border-radius:6px;background:var(--s2)">`).join('')}
+    </div>`;
+}
+
+// ── 움직임 ────────────────────────────────────────────────────────
+function newsPick(gid) { newsFeed = gid; newsOpen = {}; loadNewsPosts(); }
+function newsSetTab(k) { newsTab = k; renderNewsPage(); }
+
+async function newsToggleComments(pid) {
+  newsOpen[pid] = !newsOpen[pid];
+  if (newsOpen[pid] && !newsCmts[pid]) {
+    try {
+      const { data } = await sb.from('feed_comments').select('*')
+        .eq('post_id', pid).is('deleted_at', null).order('created_at');
+      newsCmts[pid] = data || [];
+    } catch (_) { newsCmts[pid] = []; }
+  }
+  renderNewsPage();
+}
+
+async function newsAddComment(pid) {
+  const el = document.getElementById('news-c-' + pid);
+  const body = (el && el.value || '').trim();
+  if (!body || newsBusy) return;
+  newsBusy = true;
+  const { data, error } = await sb.from('feed_comments').insert({
+    post_id: pid, community_id: CID(), body, author_id: ME.id, author_name: ME.name || '',
+  }).select().single();
+  newsBusy = false;
+  //  ⚠️ RLS 가 막으면 오류 없이 빈손으로 옵니다 — 꼭 봅니다
+  if (error || !data) {
+    showUploadToast(t('댓글을 남기지 못했어요','Could not post the comment'));
+    return;
+  }
+  (newsCmts[pid] = newsCmts[pid] || []).push(data);
+  newsCounts[pid] = (newsCounts[pid] || 0) + 1;
+  renderNewsPage();
+}
+
+async function newsDeleteComment(cid, pid) {
+  if (!confirm(t('이 댓글을 지울까요?','Delete this comment?'))) return;
+  const { data, error } = await sb.from('feed_comments')
+    .update({ deleted_at: new Date().toISOString(), deleted_by: ME.id }).eq('id', cid).select('id');
+  if (error || !data || !data.length) { showUploadToast(t('지우지 못했어요','Could not delete')); return; }
+  newsCmts[pid] = (newsCmts[pid] || []).filter(c => c.id !== cid);
+  newsCounts[pid] = Math.max(0, (newsCounts[pid] || 1) - 1);
+  renderNewsPage();
+}
+
+async function newsDelete(pid) {
+  if (!confirm(t('이 글을 지울까요?\n\n지운 글은 화면에서 사라지지만, 누가 언제 지웠는지는 남습니다.',
+                 'Delete this post?\n\nIt disappears from view, but a record of the deletion is kept.'))) return;
+  const { data, error } = await sb.from('feed_posts')
+    .update({ deleted_at: new Date().toISOString(), deleted_by: ME.id }).eq('id', pid).select('id');
+  if (error || !data || !data.length) { showUploadToast(t('지우지 못했어요','Could not delete')); return; }
+  newsPosts = newsPosts.filter(x => x.id !== pid);
+  renderNewsPage();
+}
+
+async function newsShowReaders(pid) {
+  try {
+    const { data } = await sb.from('feed_reads').select('member_id').eq('post_id', pid);
+    const read = new Set((data || []).map(r => r.member_id));
+    //  받는 사람 = 그 피드의 학부모
+    const p = newsPosts.find(x => x.id === pid);
+    let q = sb.from('members').select('id,name,group_id')
+      .eq('community_id', CID()).eq('status','approved').eq('community_role','parent');
+    const { data: ps } = await q;
+    let aud = ps || [];
+    if (p && p.group_id) {
+      const { data: sp } = await sb.from('student_parents').select('parent_id,student_id');
+      const { data: kids } = await sb.from('members').select('id,group_id').eq('group_id', p.group_id);
+      const kidIds = new Set((kids || []).map(k => k.id));
+      const ok = new Set((sp || []).filter(x => kidIds.has(x.student_id)).map(x => x.parent_id));
+      aud = aud.filter(m => ok.has(m.id));
+    }
+    const yes = aud.filter(m => read.has(m.id)), no = aud.filter(m => !read.has(m.id));
+    alert(t(`읽음 ${yes.length} / ${aud.length}명\n\n아직 안 읽은 분:\n` + (no.map(m=>m.name).join(', ') || '없어요'),
+            `Read ${yes.length} / ${aud.length}\n\nNot yet:\n` + (no.map(m=>m.name).join(', ') || 'none')));
+  } catch (_) { showUploadToast(t('읽음 현황을 가져오지 못했어요','Could not load read status')); }
+}
+
+
+// ── ✏️ 글쓰기 ─────────────────────────────────────────────────────
+function newsCompose() {
+  if (!(newsIsStaff() || newsCanPost)) { showUploadToast(t('지금은 읽기 전용이에요','Read-only right now')); return; }
+  newsDraft = { kind: 'post', group_id: newsFeed, title: '', body: '', photos: [], important: false };
+  newsRenderCompose();
+}
+function newsCloseCompose() { newsDraft = null; document.getElementById('news-modal')?.remove(); }
+function newsDraftSet(k, v) { if (newsDraft) { newsDraft[k] = v; newsRenderCompose(); } }
+//  화면에 적힌 것을 거둬 둔다 (다시 그릴 때 안 날아가게)
+function newsSnap() {
+  if (!newsDraft) return;
+  const g = id => document.getElementById(id);
+  if (g('news-body'))  newsDraft.body  = g('news-body').value;
+  if (g('news-title')) newsDraft.title = g('news-title').value;
+}
+
+function newsRenderCompose() {
+  if (!newsDraft) return;
+  const d = newsDraft;
+  document.getElementById('news-modal')?.remove();
+  const inp = 'width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);font:500 13.5px var(--font);box-sizing:border-box';
+  const feeds = newsFeedList();
+  const el = document.createElement('div');
+  el.id = 'news-modal';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:14px';
+  el.innerHTML = `<div style="background:var(--surface);border-radius:16px;padding:18px;max-width:540px;width:100%;max-height:92vh;overflow:auto;box-shadow:var(--sh-2)">
+    <div style="font:800 16px var(--font);color:var(--ink);margin-bottom:12px">✏️ ${t('소식 올리기','New post')}</div>
+
+    ${newsIsStaff() ? `<div style="display:flex;gap:7px;margin-bottom:11px">
+      <button onclick="newsSnap();newsDraftSet('kind','post')" style="flex:1;height:36px;border:1.5px solid ${d.kind==='post'?'#2a5298':'var(--border)'};border-radius:10px;background:${d.kind==='post'?'var(--asoft)':'var(--surface)'};color:var(--ink);font:700 13px var(--font);cursor:pointer">${t('소식','Post')}</button>
+      <button onclick="newsSnap();newsDraftSet('kind','notice')" style="flex:1;height:36px;border:1.5px solid ${d.kind==='notice'?'#C9A227':'var(--border)'};border-radius:10px;background:${d.kind==='notice'?'#FFF8E6':'var(--surface)'};color:var(--ink);font:700 13px var(--font);cursor:pointer">✉️ ${t('가정통신문','Notice')}</button>
+    </div>` : ''}
+
+    <div style="font:700 11.5px var(--font);color:var(--ink2);margin-bottom:5px">${t('어디에 올릴까요','Where')}</div>
+    <select id="news-group" onchange="newsSnap();newsDraftSet('group_id', this.value || null)" style="${inp};margin-bottom:11px">
+      ${feeds.map(f => `<option value="${f.id || ''}" ${((f.id||null)===(d.group_id||null))?'selected':''}>${escHtml(f.name)}</option>`).join('')}
+    </select>
+
+    ${d.kind === 'notice' ? `<input id="news-title" value="${escAttr(d.title)}" placeholder="${escAttr(t('제목','Title'))}" style="${inp};margin-bottom:9px;font-weight:700">` : ''}
+
+    <textarea id="news-body" rows="5" placeholder="${escAttr(t('무슨 일이 있었나요?','What happened?'))}" style="${inp};resize:vertical;line-height:1.7">${escHtml(d.body)}</textarea>
+
+    ${d.photos.length ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px">
+      ${d.photos.map((ph,i)=>`<div style="position:relative"><img src="${escAttr(ph.url)}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block">
+        <span onclick="newsSnap();newsDropPhoto(${i})" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:#c0492e;color:#fff;font:700 13px var(--font);display:flex;align-items:center;justify-content:center;cursor:pointer">×</span></div>`).join('')}
+    </div>` : ''}
+
+    <div style="display:flex;align-items:center;gap:9px;margin-top:11px;flex-wrap:wrap">
+      <button onclick="newsSnap();document.getElementById('news-file').click()" style="height:34px;padding:0 13px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink2);font:700 12.5px var(--font);cursor:pointer">🖼️ ${t('사진','Photos')}</button>
+      <input id="news-file" type="file" accept="image/*" multiple style="display:none" onchange="newsPickPhotos(this.files)">
+      ${newsIsStaff() && d.kind === 'notice' ? `<label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" ${d.important?'checked':''} onchange="newsSnap();newsDraftSet('important', this.checked)" style="margin:0">
+        <span style="font:700 12.5px var(--font);color:var(--ink)">${t('중요 — 알림 보내기','Important — notify')}</span></label>` : ''}
+    </div>
+
+    <div style="font-size:11px;color:var(--ink3);line-height:1.65;background:var(--s2);border-radius:9px;padding:9px 11px;margin-top:11px">
+      ${t('⚠️ 사진에 <b>다른 집 아이</b>가 찍혔는지 한 번만 봐 주세요. 여기 올린 글과 사진은 지워도 기록이 남습니다.',
+          '⚠️ Please check whether <b>children from other families</b> appear in the photos. Posts here keep a record even after deletion.')}
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button onclick="newsCloseCompose()" style="flex:1;height:42px;border:1.5px solid var(--border);border-radius:11px;background:var(--surface);color:var(--ink2);font:700 13.5px var(--font);cursor:pointer">${t('취소','Cancel')}</button>
+      <button onclick="newsSavePost()" style="flex:2;height:42px;border:none;border-radius:11px;background:#1d3a5f;color:#fff;font:800 13.5px var(--font);cursor:pointer">${t('올리기','Post')}</button>
+    </div>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) { newsSnap(); newsCloseCompose(); } });
+  document.body.appendChild(el);
+}
+
+function newsDropPhoto(i) { if (newsDraft) { newsDraft.photos.splice(i, 1); newsRenderCompose(); } }
+
+//  사진 올리기 — 채팅 사진과 같은 통(messenger)을 씁니다.
+//  ⚠️ 폰 사진은 3~5MB 입니다. 줄이지 않고 올리면 학부모 데이터가 녹습니다.
+async function newsPickPhotos(files) {
+  if (!newsDraft || !files || !files.length) return;
+  newsSnap();
+  const list = [...files].slice(0, 10);
+  showUploadToast(t('사진 올리는 중… ⏳','Uploading photos… ⏳'));
+  for (const f of list) {
+    try {
+      const small = await shrinkImage(f, { maxDim: 1600, quality: 0.85 });
+      const ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
+      const path = `news/${CID()}/${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
+      const { error } = await sb.storage.from('messenger').upload(path, small, { cacheControl: '31536000', upsert: true });
+      if (error) throw error;
+      const { data } = sb.storage.from('messenger').getPublicUrl(path);
+      newsDraft.photos.push({ url: data.publicUrl, name: f.name });
+    } catch (e) { showUploadToast(t('사진 하나를 못 올렸어요','One photo failed')); }
+  }
+  showUploadToast(t('사진 올렸어요 ✅','Photos added ✅'));
+  newsRenderCompose();
+}
+
+async function newsSavePost() {
+  if (!newsDraft || newsBusy) return;
+  newsSnap();
+  const d = newsDraft;
+  const body = String(d.body || '').trim();
+  if (!body && !d.photos.length) { showUploadToast(t('내용이나 사진을 넣어 주세요','Add text or a photo')); return; }
+  if (d.kind === 'notice' && !String(d.title || '').trim()) { showUploadToast(t('가정통신문은 제목을 적어 주세요','Notices need a title')); return; }
+  newsBusy = true;
+  const row = {
+    community_id: CID(), group_id: d.group_id || null,
+    kind: newsIsStaff() ? d.kind : 'post',           // 가정통신문은 교직원만
+    title: d.kind === 'notice' ? String(d.title).trim() : null,
+    body, photos: d.photos, files: [],
+    important: !!(newsIsStaff() && d.kind === 'notice' && d.important),
+    pinned: !!(newsIsStaff() && d.kind === 'notice'),
+    author_id: ME.id, author_name: ME.name || '',
+  };
+  const { data, error } = await sb.from('feed_posts').insert(row).select().single();
+  newsBusy = false;
+  //  ⚠️ RLS 가 막으면 **오류 없이 빈손**으로 옵니다 — 꼭 봅니다
+  if (error || !data) {
+    showUploadToast(t('올리지 못했어요 — 이 피드에 쓸 수 있는지 확인해 주세요',
+                      'Could not post — check whether you can write to this feed'));
+    return;
+  }
+  newsCloseCompose();
+  if (row.important) { try { sb.functions.invoke('push-notify', { body: { feed_post_id: data.id } }).then(()=>{},()=>{}); } catch (_) {} }
+  await loadNewsPosts();
+  showUploadToast(t('올렸어요 ✅','Posted ✅'));
+}
+
+// ── 🔍 사진 크게 보기 ─────────────────────────────────────────────
+let newsZoomAt = null;
+function newsZoom(pid, i) {
+  const p = newsPosts.find(x => x.id === pid);
+  if (!p || !p.photos || !p.photos.length) return;
+  newsZoomAt = { pid, i: Math.max(0, Math.min(i, p.photos.length - 1)) };
+  newsRenderZoom();
+}
+function newsZoomMove(step) {
+  if (!newsZoomAt) return;
+  const p = newsPosts.find(x => x.id === newsZoomAt.pid);
+  if (!p) return;
+  newsZoomAt.i = (newsZoomAt.i + step + p.photos.length) % p.photos.length;
+  newsRenderZoom();
+}
+function newsRenderZoom() {
+  document.getElementById('news-zoom')?.remove();
+  if (!newsZoomAt) return;
+  const p = newsPosts.find(x => x.id === newsZoomAt.pid);
+  if (!p) return;
+  const ph = p.photos[newsZoomAt.i];
+  const el = document.createElement('div');
+  el.id = 'news-zoom';
+  el.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center';
+  el.innerHTML = `
+    <img src="${escAttr(ph.url)}" style="max-width:94vw;max-height:88vh;object-fit:contain;display:block">
+    <div style="position:absolute;top:14px;right:16px;color:#fff;font:700 15px var(--font);cursor:pointer" onclick="newsZoomAt=null;newsRenderZoom()">✕</div>
+    <div style="position:absolute;bottom:16px;left:0;right:0;text-align:center;color:rgba(255,255,255,.8);font:600 12.5px var(--font)">${newsZoomAt.i + 1} / ${p.photos.length}</div>
+    ${p.photos.length > 1 ? `
+      <div onclick="event.stopPropagation();newsZoomMove(-1)" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#fff;font-size:30px;padding:14px;cursor:pointer;user-select:none">‹</div>
+      <div onclick="event.stopPropagation();newsZoomMove(1)"  style="position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#fff;font-size:30px;padding:14px;cursor:pointer;user-select:none">›</div>` : ''}`;
+  el.addEventListener('click', e => { if (e.target === el) { newsZoomAt = null; newsRenderZoom(); } });
+  document.body.appendChild(el);
+}
+
+// ── ⚙️ 설정 — 「학부모 글쓰기」 스위치 (밴드에도 있는 그 스위치) ──
+async function newsOpenSettings() {
+  if (!newsIsStaff()) return;
+  const feeds = newsFeedList();
+  let cur = {};
+  try {
+    const { data } = await sb.from('feed_settings').select('group_id,parents_can_post').eq('community_id', CID());
+    (data || []).forEach(r => { cur[r.group_id || ''] = r.parents_can_post; });
+  } catch (_) {}
+  document.getElementById('news-modal')?.remove();
+  const el = document.createElement('div');
+  el.id = 'news-modal';
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:14px';
+  el.innerHTML = `<div style="background:var(--surface);border-radius:16px;padding:18px;max-width:460px;width:100%;max-height:88vh;overflow:auto;box-shadow:var(--sh-2)">
+    <div style="font:800 16px var(--font);color:var(--ink);margin-bottom:4px">⚙️ ${t('소식 설정','News settings')}</div>
+    <div style="font-size:11.5px;color:var(--ink3);line-height:1.65;margin-bottom:13px">
+      ${t('끄면 그 피드는 <b>읽기 전용</b>이 됩니다. 교직원은 그대로 올릴 수 있어요.<br>분위기가 상할 때 잠시 끄는 용도입니다.',
+          'Turning it off makes that feed <b>read-only</b> for parents. Staff can still post.')}
+    </div>
+    ${feeds.map(f => {
+      const k = f.id || '';
+      const on = cur[k] === undefined ? true : !!cur[k];
+      return `<label style="display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--border);cursor:pointer">
+        <input type="checkbox" ${on?'checked':''} onchange="newsSetParentsCanPost(${f.id?`'${escJs(f.id)}'`:'null'}, this.checked)" style="margin:0">
+        <span style="flex:1;font:700 13px var(--font);color:var(--ink)">${escHtml(f.name)}</span>
+        <span style="font-size:11.5px;color:var(--ink3)">${t('학부모 글쓰기','Parents can post')}</span>
+      </label>`;
+    }).join('')}
+    <button onclick="document.getElementById('news-modal').remove()" style="width:100%;height:40px;margin-top:14px;border:none;border-radius:11px;background:#1d3a5f;color:#fff;font:800 13.5px var(--font);cursor:pointer">${t('닫기','Close')}</button>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+  document.body.appendChild(el);
+}
+
+async function newsSetParentsCanPost(gid, on) {
+  const row = { community_id: CID(), group_id: gid, parents_can_post: !!on, updated_at: new Date().toISOString() };
+  //  ⚠️ 0줄로 막히는지 꼭 봅니다 (Supabase 는 RLS 로 막아도 오류를 안 줍니다)
+  const { data, error } = await sb.from('feed_settings')
+    .upsert(row, { onConflict: 'community_id,group_id' }).select('id');
+  if (error || !data || !data.length) {
+    showUploadToast(t('바꾸지 못했어요 — 교직원만 바꿀 수 있어요','Could not change — staff only'));
+    return;
+  }
+  if ((gid || null) === (newsFeed || null)) { newsCanPost = !!on; renderNewsPage(); }
+  showUploadToast(on ? t('학부모가 올릴 수 있어요','Parents can post') : t('읽기 전용으로 했어요','Read-only now'));
+}
 
 // ══════════════════════════════════════════════════════════════════
 //  IM노트 — 개인 노트 (에버노트 스타일)
