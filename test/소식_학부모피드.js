@@ -229,6 +229,44 @@ console.log('\n⑥⑦⑧ 소스로 확인');
   ok(/다른 집 아이/.test(SRC), '사진 올릴 때 「다른 집 아이」 를 한 번 보라고 알려 준다');
 }
 
+console.log('\n⑨ 쓰기 쉬운가 — 화면을 돌려 보고 찾은 것들');
+{
+  //  🔴 휴대폰에는 왼쪽 사이드바가 없습니다. 「더보기」 에 없으면 닿을 길이
+  //     아예 없습니다. 소식을 만들고도 여기 안 넣어서, 학부모 대부분이 쓰는
+  //     기기에서 기능이 통째로 안 보였습니다.
+  const pg = await openApp(b, { as:'parent', viewport:{ width:430, height:932 } });
+  const r = await pg.evaluate(() => ({
+    더보기: moreMenuItems().map(i => i.label),
+    소식: moreMenuItems().some(i => /소식/.test(i.label)),
+    내아이: moreMenuItems().some(i => /내 아이/.test(i.label)),
+    생기부: moreMenuItems().some(i => /생기부/.test(i.label)),
+  }));
+  ok(r.소식, '휴대폰 「더보기」 에 소식이 있다 ← 없으면 학부모는 닿을 길이 없다', r.더보기.join(' · '));
+  ok(r.내아이, '「내 아이」 도 있다 ← 학부모의 주 화면인데 빠져 있었다');
+  ok(!r.생기부, '학부모에게 「생기부」 라는 엉뚱한 이름표를 안 보인다 ← 누르면 내 아이로 가던 자리');
+  await pg.close();
+
+  const pg2 = await openApp(b, { as:'student', viewport:{ width:430, height:932 } });
+  ok(await pg2.evaluate(() => !moreMenuItems().some(i => /소식/.test(i.label))),
+     '학생 「더보기」 에는 소식이 없다');
+  await pg2.close();
+}
+
+console.log('\n⑩ 내 글 고치기 · 읽음 현황 · 새 글 점');
+{
+  ok(/function newsEdit\(pid\)/.test(SRC), '내 글을 고칠 수 있다 ← 없으면 오타 하나에 글을 지우게 된다');
+  const ed = SRC.slice(SRC.indexOf('function newsEdit'), SRC.indexOf('function newsEdit') + 700);
+  ok(/p\.author_id !== ME\.id/.test(ed),
+     '쓴 사람만 고친다 ← 교직원도 남의 말을 바꿔 놓을 수는 없어야 한다');
+  const sv = SRC.slice(SRC.indexOf('async function newsSavePost'), SRC.indexOf('async function newsSavePost') + 2600);
+  ok(/!wasEdit && row\.important/.test(sv), '고칠 때마다 알림이 울리지 않는다');
+  ok(!/alert\(/.test(SRC.slice(SRC.indexOf('async function newsShowReaders'), SRC.indexOf('async function newsShowReaders') + 2600)),
+     '읽음 현황이 브라우저 기본 경고창이 아니다 ← 스무 명만 넘어도 못 읽는다');
+  ok(/아직 안 읽은 분/.test(SRC), '안 읽은 분을 따로 보여 준다 (독촉 전화 전에 보는 화면이다)');
+  ok(/function checkNewsUnseen/.test(SRC) && /news-dot/.test(SRC),
+     '안 본 소식이 있으면 점이 뜬다 ← 알림 배포 전까지 유일한 신호다');
+}
+
 await b.close();
 done();
 })();
