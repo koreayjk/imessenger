@@ -192,6 +192,47 @@ function hue(hex) {
     ok(r.이모지.length === 0, `${이름} 화면에 이모지가 없다`, r.이모지.slice(0, 5).join(' / '));
   }
 
+  // ───────────────────────────────────────────────────────────
+  // 공동체 설정 (관리자 페이지) — 38군데였던 곳
+  //
+  //  ⚠️ 탭 10개는 표가 아니라 HTML 에 박혀 있고, 이름이 data-ko·data-en·
+  //     본문 **세 군데**에 따로 적혀 있습니다. 한 군데만 고치면 말을
+  //     바꾸는 순간(applyI18n) 이모지가 되살아납니다. 그래서 글자를
+  //     세지 않고 **한국어·영어 양쪽으로 그려 보고** 잽니다.
+  // ───────────────────────────────────────────────────────────
+  await pg.evaluate(() => { try { setMode('admin'); } catch (e) {} });
+  await pg.waitForTimeout(1400);
+
+  for (const 말 of ['ko', 'en']) {
+    const r = await pg.evaluate((lang) => {
+      try { APP_LANG = lang; applyI18n(); } catch (e) {}
+      const EMO = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[\u{1F000}-\u{1FAFF}]/gu;
+      let 이모지 = [];
+      document.querySelectorAll('*').forEach((el) => {
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height) return;
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
+        const m = own.match(EMO);
+        if (m) 이모지 = 이모지.concat(m.map(() => own.replace(/\s+/g, ' ').trim().slice(0, 26)));
+      });
+      //  탭의 '숨은 이름' 까지 본다 — 지금 안 쓰는 말에 이모지가 남아 있으면
+      //  말을 바꾸는 순간 되살아납니다.
+      const 숨은 = [];
+      document.querySelectorAll('[id^="adm-tab-"]').forEach((el) => {
+        ['data-ko', 'data-en'].forEach((k) => {
+          const v = el.getAttribute(k) || '';
+          if (v.match(EMO)) 숨은.push(k + '=' + v.slice(0, 20));
+        });
+      });
+      return { 이모지: [...new Set(이모지)], 숨은, 탭수: document.querySelectorAll('[id^="adm-tab-"]').length };
+    }, 말);
+
+    ok(r.탭수 === 10, `공동체 설정 탭이 10개 있다 (${말})`, r.탭수);
+    ok(r.이모지.length === 0, `공동체 설정 화면에 이모지가 없다 (${말})`, r.이모지.slice(0, 5).join(' / '));
+    ok(r.숨은.length === 0, `탭의 숨은 이름에도 이모지가 없다 (${말})`, r.숨은.slice(0, 4).join(' / '));
+  }
+  await pg.evaluate(() => { try { APP_LANG = 'ko'; applyI18n(); } catch (e) {} });
+
   await b.close();
   done();
 })();

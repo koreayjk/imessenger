@@ -1864,7 +1864,7 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
     <!-- 관리자 뷰 -->
     <div id="admin-view" style="display:none;flex-direction:column;height:100%">
       <div style="height:56px;padding:0 20px;display:flex;align-items:center;gap:12px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0">
-        <div style="width:36px;height:36px;border-radius:11px;background:#1d3a5f;display:flex;align-items:center;justify-content:center;font-size:18px">⚙️</div>
+        <div style="width:36px;height:36px;border-radius:11px;background:#1d3a5f;display:flex;align-items:center;justify-content:center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></div>
         <div style="flex:1">
           <div style="font-size:15px;font-weight:700" data-ko="관리자 페이지" data-en="Admin Page">관리자 페이지</div>
           <div style="font-size:12px;color:var(--ink3)" id="admin-role-label" data-ko="멤버·채널·공지·목표 관리" data-en="Manage members · channels · notices · goals">멤버·채널·공지·목표 관리</div>
@@ -1873,16 +1873,16 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
       <div style="padding:0 20px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0">
         <button id="adm-tabpick" onclick="admOpenTabSheet()" style="width:100%;height:40px;margin:8px 0;padding:0 13px;border:1px solid var(--border);border-radius:11px;background:var(--s2);cursor:pointer;display:flex;align-items:center;gap:8px;font:700 13px var(--font);color:var(--ink)"></button>
       <div class="adm-tabs" style="display:flex;gap:0;overflow-x:auto">
-        <div id="adm-tab-communities" onclick="switchAdminTab('communities')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="🏛️ 공동체" data-en="🏛️ Communities">🏛️ 공동체</div>
-        <div id="adm-tab-mysettings" onclick="switchAdminTab('mysettings')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="⚙️ 공동체 설정" data-en="⚙️ Community Settings">⚙️ 공동체 설정</div>
-        <div id="adm-tab-members" onclick="switchAdminTab('members')" class="adm-tab active-adm" style="white-space:nowrap" data-ko="👥 멤버" data-en="👥 Members">👥 멤버</div>
-        <div id="adm-tab-channels" onclick="switchAdminTab('channels')" class="adm-tab" style="white-space:nowrap" data-ko="💬 채널" data-en="💬 Channels">💬 채널</div>
-        <div id="adm-tab-notices" onclick="switchAdminTab('notices')" class="adm-tab" style="white-space:nowrap" data-ko="📢 공지사항" data-en="📢 Notices">📢 공지사항</div>
-        <div id="adm-tab-reports" onclick="switchAdminTab('reports')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="🚩 신고함" data-en="🚩 Reports">🚩 신고함</div>
-        <div id="adm-tab-goals" onclick="switchAdminTab('goals')" class="adm-tab" style="white-space:nowrap" data-ko="🎯 이달의 목표" data-en="🎯 Monthly Goals">🎯 이달의 목표</div>
-        <div id="adm-tab-calls" onclick="switchAdminTab('calls')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="📞 전화 기록" data-en="📞 Call Log">📞 전화 기록</div>
-        <div id="adm-tab-storage" onclick="switchAdminTab('storage')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="💾 저장 용량" data-en="💾 Storage">💾 저장 용량</div>
-        <div id="adm-tab-home" onclick="switchAdminTab('home')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="🧩 홈 꾸미기" data-en="🧩 Edit Home">🧩 홈 꾸미기</div>
+        <div id="adm-tab-communities" onclick="switchAdminTab('communities')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="공동체" data-en="Communities">공동체</div>
+        <div id="adm-tab-mysettings" onclick="switchAdminTab('mysettings')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="공동체 설정" data-en="Community Settings">공동체 설정</div>
+        <div id="adm-tab-members" onclick="switchAdminTab('members')" class="adm-tab active-adm" style="white-space:nowrap" data-ko="멤버" data-en="Members">멤버</div>
+        <div id="adm-tab-channels" onclick="switchAdminTab('channels')" class="adm-tab" style="white-space:nowrap" data-ko="채널" data-en="Channels">채널</div>
+        <div id="adm-tab-notices" onclick="switchAdminTab('notices')" class="adm-tab" style="white-space:nowrap" data-ko="공지사항" data-en="Notices">공지사항</div>
+        <div id="adm-tab-reports" onclick="switchAdminTab('reports')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="신고함" data-en="Reports">신고함</div>
+        <div id="adm-tab-goals" onclick="switchAdminTab('goals')" class="adm-tab" style="white-space:nowrap" data-ko="이달의 목표" data-en="Monthly Goals">이달의 목표</div>
+        <div id="adm-tab-calls" onclick="switchAdminTab('calls')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="전화 기록" data-en="Call Log">전화 기록</div>
+        <div id="adm-tab-storage" onclick="switchAdminTab('storage')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="저장 용량" data-en="Storage">저장 용량</div>
+        <div id="adm-tab-home" onclick="switchAdminTab('home')" class="adm-tab" style="display:none;white-space:nowrap" data-ko="홈 꾸미기" data-en="Edit Home">홈 꾸미기</div>
       </div></div>
       <div id="admin-content" class="scroll-page"></div>
     </div>
@@ -18267,8 +18267,8 @@ function wcRenderSummary(selected) {
   const auto = !picked.length;
   box.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <span style="font-size:12.5px;color:var(--ink)">${names.length
-      ? `📢 <b>${escHtml(names.join(', '))}</b>${auto ? ` <span style="font-size:11px;color:var(--ink3)">${t('(공지방 자동)','(announcement, automatic)')}</span>` : ''}`
-      : `<span style="color:#b45309;font-weight:700">${t('⚠️ 들어갈 방이 없어요','⚠️ No room to join')}</span>`}</span>
+      ? `<b>${escHtml(names.join(', '))}</b>${auto ? ` <span style="font-size:11px;color:var(--ink3)">${t('(공지방 자동)','(announcement, automatic)')}</span>` : ''}`
+      : `<span style="color:#b45309;font-weight:700">${t('들어갈 방이 없어요','No room to join')}</span>`}</span>
     <button onclick="wcToggleEdit(true)" style="height:28px;padding:0 10px;border:1.5px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink2);font:700 11.5px var(--font);cursor:pointer">${t('바꾸기','Change')}</button>
   </div>`;
 }
@@ -18309,7 +18309,7 @@ async function wcFillPicker(communityId, selected) {
       ${ch.pinned?'📌 ':''}${escHtml(ch.name)}
     </label>`).join('')
     + `<div style="margin-top:8px;display:flex;gap:7px;flex-wrap:wrap">
-        <button onclick="wcOnlyAnnounce()" style="height:30px;padding:0 12px;border:1.5px solid var(--accent);border-radius:9px;background:var(--surface);color:var(--accent);font:700 12px var(--font);cursor:pointer">${t('📢 공지방만','📢 Announcement only')}</button>
+        <button onclick="wcOnlyAnnounce()" style="height:30px;padding:0 12px;border:1.5px solid var(--accent);border-radius:9px;background:var(--surface);color:var(--accent);font:700 12px var(--font);cursor:pointer">${t(' 공지방만',' Announcement only')}</button>
         <button onclick="wcToggleEdit(false)" style="height:30px;padding:0 12px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink2);font:700 12px var(--font);cursor:pointer">${t('접기','Collapse')}</button>
       </div>`;
   wcRenderSummary(selected);
@@ -18336,7 +18336,7 @@ async function renderCommunitySettings() {
   if (_seq !== _admSeq) return;   // 늦게 끝났다 — 지금 보고 있는 탭이 아니다
   area.innerHTML = `
     <div class="pg">
-      <div style="font-size:18px;font-weight:700;color:var(--adeep);margin-bottom:6px">⚙️ 공동체 설정</div>
+      <div style="font-size:18px;font-weight:700;color:var(--adeep);margin-bottom:6px">공동체 설정</div>
       <div style="font-size:13px;color:var(--ink3);margin-bottom:22px">공동체의 이름, 로고, 색상을 설정할 수 있어요</div>
 
       <div style="display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap">
@@ -18352,7 +18352,7 @@ async function renderCommunitySettings() {
         </div>
       </div>
 
-      <!-- 언어는 사람마다 따로 고른다 — 내 프로필 → 🌐 언어.
+      <!-- 언어는 사람마다 따로 고른다 — 내 프로필 →  언어.
            예전에는 여기서 바꾸면 그 공동체 사람 전부의 화면이 바뀌었다. -->
 
       <!-- 설정 폼 -->
@@ -18397,7 +18397,7 @@ async function renderCommunitySettings() {
             <div>
               <button onclick="document.getElementById('cs-logo-input').click()"
                 style="height:36px;padding:0 16px;border-radius:9px;border:1.5px solid var(--border);background:white;color:var(--ink2);font:500 13px var(--font);cursor:pointer;margin-bottom:6px">
-                📷 로고 업로드
+                 로고 업로드
               </button>
               ${comm.logo_url ? `<button onclick="removeCommLogo('${comm.id}')"
                 style="height:36px;padding:0 12px;border-radius:9px;border:1.5px solid #fca5a5;background:#fef2f2;color:#dc2626;font:500 13px var(--font);cursor:pointer;margin-left:8px">
@@ -18412,7 +18412,7 @@ async function renderCommunitySettings() {
 
         <!-- 새 멤버 기본 채팅방 -->
         <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
-          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">💬 새 멤버 기본 채팅방</div>
+          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">새 멤버 기본 채팅방</div>
           <div id="cs-wc-summary" style="margin-bottom:6px"><span style="font-size:11.5px;color:var(--ink3)">불러오는 중...</span></div>
           <div id="cs-wc-list" style="display:none;margin-bottom:6px"></div>
           <div style="font-size:11px;color:var(--ink3);line-height:1.65">
@@ -18423,13 +18423,13 @@ async function renderCommunitySettings() {
           </div>
           <button onclick="backfillWelcomeChannels('${comm.id}')"
             style="margin-top:9px;height:36px;padding:0 14px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);color:var(--adeep);font:700 12.5px var(--font);cursor:pointer">
-            🔁 채팅방 없는 멤버 한 번에 넣기
+             채팅방 없는 멤버 한 번에 넣기
           </button>
         </div>
 
         <!-- 자료실 폴더 -->
         <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
-          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:5px">📁 자료실 폴더 (구글 드라이브)</div>
+          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:5px">자료실 폴더 (구글 드라이브)</div>
           <input id="cs-drive" class="adm-input" value="${escAttr(comm.drive_root_folder_id||'')}" placeholder="예: 1AbC2dEfGhIjKlMnOpQrStUvWxYz" style="width:100%"/>
           <div style="font-size:11px;color:var(--ink3);line-height:1.65;margin-top:6px">
             이 공동체의 자료실에서 보여줄 최상위 폴더입니다. 공동체마다 다르게 지정할 수 있어요.<br>
@@ -18437,23 +18437,23 @@ async function renderCommunitySettings() {
             폴더는 <b>'링크가 있는 모든 사용자 — 뷰어'</b> 로 공유되어 있어야 합니다. 비워두면 기본 폴더를 씁니다.
           </div>
           <div style="font-size:11px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:9px;padding:9px 11px;line-height:1.7;margin-top:8px;word-break:keep-all">
-            ℹ️ <b>아래 구글 캘린더 연동과는 다른 연결이에요.</b><br>
+             <b>아래 구글 캘린더 연동과는 다른 연결이에요.</b><br>
             캘린더는 <b>서비스 계정 주소</b>를 캘린더에 공유하고, 여기 드라이브는 <b>폴더를 링크로</b> 공유합니다. 둘 다 따로 해주셔야 해요.<br>
-            홈의 <b>🖼️ 사진 위젯</b>도 이 폴더 <u>안에 있는 하위 폴더</u>를 씁니다.
+            홈의 <b>사진 위젯</b>도 이 폴더 <u>안에 있는 하위 폴더</u>를 씁니다.
           </div>
         </div>
 
         <!-- 구글 북스 API 키 -->
         <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
-          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:5px">📚 구글 북스 API 키 — 예비용 (보통은 비워 둡니다)</div>
+          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:5px">구글 북스 API 키 — 예비용 (보통은 비워 둡니다)</div>
           <input id="cs-books-key" class="adm-input" value="${escAttr(comm.books_api_key||'')}" placeholder="비워 두세요 (books-search 함수가 처리합니다)" style="width:100%"/>
           <div style="font-size:11px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:9px;padding:9px 11px;line-height:1.7;margin-top:6px;word-break:keep-all">
-            ℹ️ 책 검색은 <b>books-search Edge Function</b> 이 처리합니다. 키는
+             책 검색은 <b>books-search Edge Function</b>이 처리합니다. 키는
             <b>Supabase → Edge Functions → Secrets</b> 의 <b>GOOGLE_BOOKS_API_KEY</b> 에 넣으세요.
             그러면 키가 서버에만 있고 브라우저로 내려가지 않습니다. <b>이 칸은 비워 두세요.</b>
           </div>
           <div style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:9px 11px;line-height:1.7;margin-top:8px;word-break:keep-all">
-            ⚠️ 여기에 넣으면 <b>키가 브라우저까지 내려가</b> 로그인한 사람이 개발자도구로 볼 수 있습니다.
+             여기에 넣으면 <b>키가 브라우저까지 내려가</b>로그인한 사람이 개발자도구로 볼 수 있습니다.
             함수를 못 쓰는 사정이 있을 때만 쓰고, 그때는 구글 클라우드 콘솔에서
             애플리케이션 제한을 <b>HTTP 리퍼러</b>로 두고 이 사이트 주소만 허용하세요.
           </div>
@@ -18461,7 +18461,7 @@ async function renderCommunitySettings() {
 
         <!-- 차량 (단위·통화) -->
         <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
-          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">🚗 차량 — 거리 단위와 통화</div>
+          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">차량 — 거리 단위와 통화</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <select id="cs-veh-unit" class="adm-input" style="flex:1;min-width:130px">
               <option value="mi"${(comm.veh_unit || 'mi') === 'mi' ? ' selected' : ''}>마일 (mi)</option>
@@ -18481,7 +18481,7 @@ async function renderCommunitySettings() {
 
         <!-- 전화 (통화 시간 제한) -->
         <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
-          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">📞 전화 — 한 통화의 시간 제한</div>
+          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">전화 — 한 통화의 시간 제한</div>
           <select id="cs-call-limit" class="adm-input" style="width:100%">
             ${[0,5,10,15,20,30,45,60].map(v =>
               `<option value="${v}"${Number(comm.call_limit_min ?? 10) === v ? ' selected' : ''}>${v === 0 ? '제한 없음' : v + '분'}</option>`
@@ -18492,7 +18492,7 @@ async function renderCommunitySettings() {
             길어지면 수업에 방해가 되고, 학교 와이파이에서는 중계를 타느라 데이터도 씁니다. <b>10분</b>을 권합니다.
           </div>
           <div style="font-size:11px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:9px;padding:9px 11px;line-height:1.7;margin-top:8px;word-break:keep-all">
-            ℹ️ 소리는 두 기기가 <b>바로</b> 주고받습니다 — 서버를 지나가지 않고 <b>녹음도 하지 않습니다.</b>
+             소리는 두 기기가 <b>바로</b>주고받습니다 — 서버를 지나가지 않고 <b>녹음도 하지 않습니다.</b>
             남는 것은 아래 기록(누가·누구에게·언제·몇 분)뿐이고, <b>아무도 지울 수 없습니다.</b>
           </div>
         </div>
@@ -18500,7 +18500,7 @@ async function renderCommunitySettings() {
         <!-- 저장 버튼 -->
         <button onclick="saveCommSettings('${comm.id}')"
           style="width:100%;height:44px;border-radius:12px;border:none;background:linear-gradient(135deg,#1d3a5f,#2a5298);color:white;font:600 15px var(--font);cursor:pointer;box-shadow:var(--sh-2)">
-          ✅ 설정 저장하기
+           설정 저장하기
         </button>
       </div>
       </div><!-- /left -->
@@ -18508,19 +18508,19 @@ async function renderCommunitySettings() {
       <div style="flex:1 1 340px;min-width:0">
       <!-- 저장 용량 · 전화 기록 — 이제 각각 제 메뉴를 가집니다 -->
       <div class="adm-card" style="margin-bottom:16px">
-        <div style="font-size:14px;font-weight:700;margin-bottom:4px">📂 ${t('따로 보는 곳','Their own pages')}</div>
+        <div style="font-size:14px;font-weight:700;margin-bottom:4px"> ${t('따로 보는 곳','Their own pages')}</div>
         <div style="font-size:12px;color:var(--ink3);margin-bottom:12px">${t('양이 많아져서 메뉴를 따로 뒀어요','These grew big enough to get their own menus')}</div>
         <div style="display:flex;flex-direction:column;gap:8px">
-          <button onclick="switchAdminTab('calls')" class="cs-go">📞 ${t('전화 기록','Call log')}
+          <button onclick="switchAdminTab('calls')" class="cs-go"> ${t('전화 기록','Call log')}
             <span>${t('달별로 전부 · 누가·누구에게·언제·몇 분','Every month · who, whom, when, how long')}</span></button>
-          <button onclick="switchAdminTab('storage')" class="cs-go">💾 ${t('저장 용량','Storage')}
+          <button onclick="switchAdminTab('storage')" class="cs-go"> ${t('저장 용량','Storage')}
             <span>${t('올린 사진·영상을 보고 지우기','See and delete uploaded photos and videos')}</span></button>
         </div>
       </div>
 
       <!-- 돈 단위 -->
       <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
-        <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">💱 돈 단위 (통화)</div>
+        <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">돈 단위 (통화)</div>
         <div style="display:inline-flex;gap:4px;background:var(--s2);border:1px solid var(--border);border-radius:11px;padding:4px">
           ${Object.keys(CURRENCIES).map(v=>`<button onclick="setCommCurrency('${v}')" style="height:34px;padding:0 15px;border:none;border-radius:8px;cursor:pointer;font:700 13px var(--font);white-space:nowrap;background:${COMM_CUR===v?'#1d3a5f':'transparent'};color:${COMM_CUR===v?'#fff':'var(--ink2)'}">${curOf(v).sign} ${t(curOf(v).ko.split(' ')[0], curOf(v).en.split(' ')[0])}</button>`).join('')}
         </div>
@@ -18530,35 +18530,35 @@ async function renderCommunitySettings() {
           <b>매점</b>은 페소(₱)도 쓸 수 있어 자체 설정을 따로 두지만, 새로 만들 때 이 값이 기본으로 잡힙니다.
         </div>
         <div style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:9px 11px;line-height:1.7;margin-top:8px;word-break:keep-all">
-          ⚠️ 바꾸면 <b>이미 있는 금액을 지금 환율로 함께 변환</b>할지 물어봅니다. 단위만 바꾸고 숫자를 두면
+           바꾸면 <b>이미 있는 금액을 지금 환율로 함께 변환</b>할지 물어봅니다. 단위만 바꾸고 숫자를 두면
           50,000원이 $50,000 이 되니까요. <b>은행 입출금 내역은 건드리지 않습니다</b> (은행에서 받은 원본이라).
         </div>
       </div>
 
       <!-- 기록부 기관 프리셋 -->
-      <div style="font-size:14px;font-weight:700;color:var(--adeep);margin:18px 0 8px">🏷️ 기록부 기관 (이름·로고)</div>
+      <div style="font-size:14px;font-weight:700;color:var(--adeep);margin:18px 0 8px">기록부 기관 (이름·로고)</div>
       <div style="font-size:12px;color:var(--ink3);margin-bottom:10px">학생 종합기록부 맨 위에 찍을 기관을 2~3개 등록해 두면, 기록부를 만들 때 골라 쓸 수 있어요.</div>
       <div class="adm-card" style="margin-bottom:16px">
         <div id="cs-orgs-list"><div style="font-size:12px;color:var(--ink3)">불러오는 중...</div></div>
         <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <div id="org-logo-preview" style="width:44px;height:44px;border-radius:10px;background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden;flex-shrink:0">🏷️</div>
+          <div id="org-logo-preview" style="width:44px;height:44px;border-radius:10px;background:var(--s2);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink3)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.8" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L5 21"/></svg></div>
           <input id="org-name-input" type="text" placeholder="기관 이름 (예: IM선교회 한국본부)" style="flex:1;min-width:150px;height:38px;padding:0 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--s2);font:13px var(--font);outline:none"/>
           <input id="org-addr-input" type="text" placeholder="기관 주소 (증서 아래에 찍힘)" style="flex:1.4;min-width:180px;height:38px;padding:0 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--s2);font:13px var(--font);outline:none"/>
           <input type="file" id="org-logo-input" accept="image/*" style="display:none" onchange="uploadOrgLogo(this)"/>
           <input type="hidden" id="org-logo-url" value=""/>
-          <button onclick="document.getElementById('org-logo-input').click()" style="height:38px;padding:0 12px;border-radius:9px;border:1.5px solid var(--border);background:white;color:var(--ink2);font:600 12px var(--font);cursor:pointer">📷 로고</button>
+          <button onclick="document.getElementById('org-logo-input').click()" style="height:38px;padding:0 12px;border-radius:9px;border:1.5px solid var(--border);background:white;color:var(--ink2);font:600 12px var(--font);cursor:pointer">로고</button>
           <button onclick="addRecordOrg('${comm.id}')" style="height:38px;padding:0 16px;border-radius:9px;border:none;background:#1d3a5f;color:white;font:600 13px var(--font);cursor:pointer">추가</button>
         </div>
       </div>
 
       <!-- 구글 캘린더 연동 -->
       <div class="adm-card" style="margin-top:16px">
-        <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px">📅 구글 캘린더 연동</div>
+        <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px">구글 캘린더 연동</div>
         <div style="font-size:12px;color:var(--ink3);margin-bottom:12px;line-height:1.7">
           버튼을 누르면 이 공동체 전용 캘린더를 <b>TCS가 대신 만들고</b>,
           지금 로그인한 분의 구글 계정에 권한까지 넘겨 드립니다.
           구글 콘솔을 만지실 필요 없어요.<br>
-          <span style="color:#1d4ed8">ℹ️ 위 <b>자료실 폴더(구글 드라이브)</b> 와는 별개 연결이에요. 자료실·사진은 드라이브, 일정은 캘린더입니다.</span>
+          <span style="color:#1d4ed8">위 <b>자료실 폴더(구글 드라이브)</b>와는 별개 연결이에요. 자료실·사진은 드라이브, 일정은 캘린더입니다.</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
           <button onclick="createGcal()" id="gcal-make-btn"
@@ -18619,7 +18619,7 @@ async function renderCommunitySettings() {
 
       <!-- 직인 (기관 도장) -->
       <div class="adm-card" style="margin-top:16px">
-        <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px">🔴 직인 (도장)</div>
+        <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px">직인 (도장)</div>
         <div style="font-size:12px;color:var(--ink3);margin-bottom:12px;line-height:1.7">
           도장을 찍은 그림을 올려 두면 증명서에 <b>빨간 도장</b>으로 찍혀 나옵니다.
           여러 개 올려 두고 발급할 때 골라 쓸 수 있어요.<br/>
@@ -18627,7 +18627,7 @@ async function renderCommunitySettings() {
         </div>
         <div id="cs-seals-list"><div style="font-size:12px;color:var(--ink3)">불러오는 중...</div></div>
         <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <div id="seal-preview" style="width:52px;height:52px;border-radius:10px;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:19px">🔴</div>
+          <div id="seal-preview" style="width:52px;height:52px;border-radius:10px;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ink3)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg></div>
           <input id="seal-name-input" type="text" placeholder="직인 이름 (예: 대표자 직인)" style="flex:1;min-width:150px;height:38px;padding:0 12px;border:1.5px solid var(--border);border-radius:9px;font:600 13px var(--font);color:var(--ink);background:var(--surface)"/>
           <input type="file" id="seal-file-input" accept="image/*" style="display:none" onchange="uploadSealImage(this)"/>
           <input type="hidden" id="seal-image-url" value=""/>
@@ -18638,7 +18638,7 @@ async function renderCommunitySettings() {
 
       <!-- 위험 구역 -->
       <div class="adm-card" style="border:1.5px solid #fca5a5;margin-top:16px">
-        <div style="font-size:13px;font-weight:700;color:#dc2626;margin-bottom:8px">⚠️ 위험 구역</div>
+        <div style="font-size:13px;font-weight:700;color:#dc2626;margin-bottom:8px">위험 구역</div>
         <div style="font-size:12px;color:var(--ink3);margin-bottom:12px">공동체를 삭제하면 되돌릴 수 없어요. 총관리자에게 요청해주세요.</div>
       </div>
       </div><!-- /right -->
@@ -18660,7 +18660,7 @@ async function renderRecordOrgsAdmin() {
   const orgs = data || [];
   box.innerHTML = orgs.length ? orgs.map(o => `
     <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--bs)">
-      <div style="width:38px;height:38px;border-radius:9px;background:var(--s2);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${o.logo_url ? `<img src="${o.logo_url}" onerror="this.remove()" style="width:38px;height:38px;object-fit:contain"/>` : '🏷️'}</div>
+      <div style="width:38px;height:38px;border-radius:9px;background:var(--s2);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${o.logo_url ? `<img src="${o.logo_url}" onerror="this.remove()" style="width:38px;height:38px;object-fit:contain"/>` : ''}</div>
       <div style="flex:1;font-size:13px;font-weight:600;color:var(--ink)">${o.name}</div>
       <button onclick="deleteRecordOrg('${o.id}')" style="width:28px;height:28px;border-radius:7px;border:1.5px solid var(--border);background:white;color:#ef4444;font-size:14px;cursor:pointer">×</button>
     </div>`).join('') : '<div style="font-size:12px;color:var(--ink3)">아직 등록된 기관이 없어요. 아래에서 추가하세요.</div>';
