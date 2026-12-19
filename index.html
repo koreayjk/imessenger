@@ -427,8 +427,8 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .trthumb { position:relative; aspect-ratio:16/9; background:#0f172a; }
 .trthumb img { width:100%; height:100%; object-fit:cover; display:block; }
 .trthumb-x { display:flex; align-items:center; justify-content:center; height:100%; font-size:30px; }
-.trthumb.tr-book { background:linear-gradient(135deg,#243b5e,#3a2f5e); }
-.trthumb.tr-article { background:linear-gradient(135deg,#1e3a3a,#25405a); }
+.trthumb.tr-book { background:#243b5e; }
+.trthumb.tr-article { background:#1e3a3a; }
 .trdone-badge { position:absolute; top:8px; right:8px; background:#2a7a5a; color:#fff; font:800 10.5px var(--font); padding:2px 8px; border-radius:8px; }
 .trcat { color:#fff; font:800 10.5px var(--font); padding:2px 8px; border-radius:7px; white-space:nowrap; }
 .trreq { font:800 10.5px var(--font); color:#b9760a; background:#fff2dd; padding:2px 7px; border-radius:7px; white-space:nowrap; }
@@ -1460,7 +1460,7 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
       <span data-ko="자료실" data-en="Files">자료실</span>
     </div>
     <div class="sb-btn" id="sb-improve" onclick="setMode('improve')" title="개선창" style="display:none">
-      <span style="font-size:21px">💡</span>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8.9.9 1.5l.1.7h5.2l.1-.7c.1-.6.4-1.1.9-1.5A6 6 0 0 0 12 3Z"/></svg>
       <span>개선창</span>
     </div>
     <div class="sb-btn" id="sb-switch-community" onclick="showCommunitySwitcher()" title="공동체 전환" style="display:none">
@@ -1702,7 +1702,7 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
     <!-- 용돈기입장 뷰 -->
     <div id="allowance-view" style="display:none;flex-direction:column;height:100%;background:var(--bg)">
       <div style="position:relative;height:56px;padding:0 24px;display:flex;align-items:center;gap:10px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0">
-        <div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2a7a5a,#2a5298);display:flex;align-items:center;justify-content:center;font-size:16px">🐷</div>
+        <div style="width:34px;height:34px;border-radius:10px;background:#2a7a5a;display:flex;align-items:center;justify-content:center;font-size:16px">🐷</div>
         <div>
           <div style="font-size:15px;font-weight:700;color:var(--ink)">용돈기입장</div>
           <div style="font-size:11px;color:var(--ink3)">내 용돈을 기록하고 관리해요</div>
@@ -11453,8 +11453,8 @@ const HOME_WIDGETS = {
       return hwCard(
         hwHead('🐷', t('내 용돈 · 예치금','My Money')) +
         `<div style="display:flex;gap:10px;flex-wrap:wrap">
-          ${box('💰', t('용돈 잔액','Allowance'), allow, 'linear-gradient(135deg,#2a7a5a,#2a5298)', 'allowance')}
-          ${box('🏪', t('매점 예치금','Store Deposit'), dep, 'linear-gradient(135deg,#7B6BA0,#5A7C8B)', 'deposit')}
+          ${box('💰', t('용돈 잔액','Allowance'), allow, '#2a7a5a', 'allowance')}
+          ${box('🏪', t('매점 예치금','Store Deposit'), dep, '#7B6BA0', 'deposit')}
         </div>`);
     }
   },
@@ -16959,7 +16959,7 @@ async function renderTcsReadingUnified() {
       <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#e0edff;color:#1d4ed8">📝 ${t('메모','Notes')} ${nc}${t('회','×')}</span>
       <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:${ok?'#e8f5ee':'#fdf6e3'};color:${ok?'#15803d':'#8b6914'}">${ok?'✅':'⏳'} ${wc}${t('단어',' words')}</span>
       <div style="flex:1"></div>
-      ${l.report ? `<button onclick="analyzeReadingReport('${b.id}',this)" style="height:28px;padding:0 12px;border:1.5px solid #c4b5fd;background:#f5f3ff;color:#6d28d9;border-radius:8px;font:700 11.5px var(--font);cursor:pointer">🤖 ${t('AI 분석','AI Check')}</button>` : ''}
+      ${l.report ? `<button onclick="analyzeReadingReport('${b.id}',this)" style="height:28px;padding:0 12px;border:1px solid var(--border);background:var(--s2);color:var(--ink2);border-radius:8px;font:700 11.5px var(--font);cursor:pointer">${t('독후감 봐주기','Check report')}</button>` : ''}
     </div>
     ${l.report ? `<div style="margin-top:8px;font-size:12.5px;color:var(--ink2);line-height:1.6;white-space:pre-wrap">${escReport(l.report || '')}</div>` : `<div style="margin-top:4px;font-size:12px;color:var(--ink3)">${t('독후감 없음','No report')}</div>`}
     <div id="ai-result-${b.id}">${aiReviews[b.id] ? renderAiAnalysis(aiReviews[b.id].result, aiReviews[b.id], wc) : ''}</div>
@@ -17030,7 +17030,7 @@ async function analyzeReadingReport(bookId, btn) {
   const box = document.getElementById('ai-result-' + bookId);
   if (!log || !box) return;
   if (btn) { btn.disabled = true; btn.style.opacity = '.6'; }
-  box.innerHTML = `<div style="margin-top:8px;font-size:12px;color:#6d28d9;padding:10px 12px;background:#f5f3ff;border:1.5px solid #ddd6fe;border-radius:10px">🤖 ${t('AI가 독후감을 분석하고 있어요...','Analyzing the report...')}</div>`;
+  box.innerHTML = `<div style="margin-top:8px;font-size:12px;color:var(--ink3);padding:10px 12px;background:var(--s2);border:1px solid var(--border);border-radius:10px">${t('독후감을 읽고 있어요…','Reading the report…')}</div>`;
   const book = readingBooks.find(b => b.id === bookId);
   try {
     const { data, error } = await sb.functions.invoke(READING_AI_FN, { body: {
@@ -27024,7 +27024,7 @@ function renderGisHome() {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:22px">
       ${statCard('📚',t('독후감','Book Reports'), books.length+t('편',''), `${t('이번 달','This month')} ${bookMonth}${t('편','')} · ${t('올해','This year')} ${bookYear}${t('편','')}`, 'linear-gradient(135deg,#1d3a5f,#2a5298)')}
       ${statCard('✍️',t('활동 후기','Activity Logs'), acts.length+t('편',''), `${t('올해','This year')} ${acts.filter(w=>inYear(w.date)).length}${t('편 작성','')}`, 'linear-gradient(135deg,#b45309,#d9a441)')}
-      ${statCard('📖','Triple School', tsBooks+t('권',''), t('필독서 독후 기록','Required reading records'), 'linear-gradient(135deg,#6F8A5C,#4C7363)')}
+      ${statCard('📖','Triple School', tsBooks+t('권',''), t('필독서 독후 기록','Required reading records'), '#6F8A5C')}
       ${statCard('📝',t('출결 신청','Attendance Requests'), d.leaves.length+t('건',''), leavePending>0?`${t('승인 대기','Pending')} ${leavePending}${t('건','')}`:`${t('이번 달','This month')} ${leaveMonth}${t('건','')}`, 'linear-gradient(135deg,#5A7C8B,#1d3a5f)')}
     </div>
 
@@ -33849,7 +33849,7 @@ function ledgerShowImportPreview(rows, scan) {
   modal.className = 'ledger-import-modal';
   modal.style.cssText = 'position:fixed;inset:0;z-index:260;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
   modal.onclick = (e)=>{ if(e.target===modal) modal.remove(); };
-  const sample = rows.slice(0,6).map(r => `<div style="display:flex;gap:8px;font-size:11.5px;padding:4px 0;border-bottom:1px solid var(--bs)"><span style="color:var(--ink3);white-space:nowrap">${r.tx_date||r.month}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(r.description.slice(0,50))}</span><span style="font-weight:700;color:${r.amount>=0?'#15803d':'#dc2626'};white-space:nowrap">${fmtUsd(r.amount)}</span><span style="color:#6d28d9;white-space:nowrap">${escHtml(r.category)}</span></div>`).join('');
+  const sample = rows.slice(0,6).map(r => `<div style="display:flex;gap:8px;font-size:11.5px;padding:4px 0;border-bottom:1px solid var(--bs)"><span style="color:var(--ink3);white-space:nowrap">${r.tx_date||r.month}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(r.description.slice(0,50))}</span><span style="font-weight:700;color:${r.amount>=0?'#15803d':'#dc2626'};white-space:nowrap">${fmtUsd(r.amount)}</span><span style="color:var(--ink3);white-space:nowrap">${escHtml(r.category)}</span></div>`).join('');
   modal.innerHTML = `<div style="background:var(--surface);border-radius:18px;width:520px;max-width:94vw;max-height:84vh;display:flex;flex-direction:column;box-shadow:var(--sh-3)">
     <div style="padding:16px 18px;border-bottom:1px solid var(--border);font-size:15px;font-weight:800">📥 ${t('가져오기 미리보기','Import preview')}</div>
     <div style="padding:16px 18px;overflow-y:auto;flex:1">
@@ -36999,7 +36999,7 @@ function s360AllowCard(entries) {
   const bal = curs.map(cur => {
     const tin  = entries.filter(e=>e.type==='income'  && (e.currency||'원')===cur).reduce((a,e)=>a+(Number(e.amount)||0),0);
     const tout = entries.filter(e=>e.type==='expense' && (e.currency||'원')===cur).reduce((a,e)=>a+(Number(e.amount)||0),0);
-    return `<div style="flex:1;min-width:150px;background:linear-gradient(135deg,#2a7a5a,#2a5298);border-radius:12px;padding:12px 14px;color:#fff">
+    return `<div style="flex:1;min-width:150px;background:#2a7a5a;border-radius:12px;padding:12px 14px;color:#fff">
       <div style="font-size:10.5px;opacity:.85">${t('잔액','Balance')} (${curSign(cur)})</div>
       <div style="font-size:20px;font-weight:800;letter-spacing:-.02em">${allowMoney(tin-tout,cur)}</div>
       <div style="font-size:10.5px;opacity:.92;margin-top:3px">${t('수입','Income')} ${allowMoney(tin,cur)} · ${t('지출','Expense')} ${allowMoney(tout,cur)}</div>
@@ -37349,12 +37349,17 @@ const TCS_ASSESS_FN = 'draft-assessment';
 let lastAssessmentDraft = '';
 
 function s360AssessmentCard() {
-  return `<div style="background:linear-gradient(135deg,#f5f3ff,#eef2ff);border:1px solid #ddd6fe;border-radius:14px;padding:16px 18px;margin-bottom:14px">
+  //  ⚠️ 여기는 보라색(#5b21b6·#6d28d9)에 🤖 와 ✨ 가 붙어 있었습니다.
+  //     「보라 + 로봇 + 반짝이」 는 AI 라고 티를 내는 흔한 꾸밈이고,
+  //     그 보라는 TCS 어디에도 없는 색이라 팔레트에도 안 맞았습니다.
+  //     쓰는 사람에게 중요한 건 '초안을 만들어 준다' 는 사실이지
+  //     그게 AI 라는 자랑이 아닙니다 — 글로만 말하고 색은 뺍니다.
+  return `<div style="background:var(--s2);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:14px">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <div style="font-size:14px;font-weight:700;color:#5b21b6">${t('🤖 생기부 종합의견 AI 초안','🤖 AI Draft: Record Summary')}</div>
-      <span style="font-size:11px;color:#7c6ba0">${t('관찰기록·출결·상담·독서·활동을 모아 종합의견 초안을 만들어요','Gathers observations, attendance, counseling, reading, and activities into a draft summary')}</span>
+      <div style="font-size:14px;font-weight:700;color:var(--ink)">${t('생기부 종합의견 초안','Draft: Record Summary')}</div>
+      <span style="font-size:11px;color:var(--ink3)">${t('관찰기록·출결·상담·독서·활동을 모아 종합의견 초안을 만들어요','Gathers observations, attendance, counseling, reading, and activities into a draft summary')}</span>
       <div style="flex:1"></div>
-      <button id="assess-btn" onclick="generateAssessmentDraft()" style="height:34px;padding:0 16px;border:none;background:#6d28d9;color:#fff;border-radius:9px;cursor:pointer;font:700 12.5px var(--font)">${t('✨ 초안 생성','✨ Generate draft')}</button>
+      <button id="assess-btn" onclick="generateAssessmentDraft()" style="height:34px;padding:0 16px;border:none;background:var(--accent);color:#fff;border-radius:9px;cursor:pointer;font:700 12.5px var(--font)">${t('초안 만들기','Generate draft')}</button>
     </div>
     <div id="assess-result" style="margin-top:10px"></div>
   </div>`;
@@ -37365,7 +37370,7 @@ async function generateAssessmentDraft() {
   const btn = document.getElementById('assess-btn');
   const box = document.getElementById('assess-result');
   if (btn) { btn.disabled = true; btn.textContent = t('⏳ 생성 중…','⏳ Generating…'); }
-  if (box) box.innerHTML = '<div style="font-size:12px;color:#7c6ba0;padding:8px 2px">'+t('AI가 기록을 읽고 종합의견을 작성 중이에요… (최대 1분)','AI is reading the records and writing the summary… (up to 1 minute)')+'</div>';
+  if (box) box.innerHTML = '<div style="font-size:12px;color:var(--ink3);padding:8px 2px">'+t('기록을 읽고 종합의견을 쓰고 있어요… (최대 1분)','Reading the records and writing the summary… (up to 1 minute)')+'</div>';
   try {
     const d = await loadStudent360(s360Id);
     const cc = {present:0,late:0,early:0,absent:0,sick:0,excused:0};
@@ -37393,7 +37398,7 @@ async function generateAssessmentDraft() {
     const msg = e.message==='TIMEOUT' ? t('응답이 너무 오래 걸려요. 잠시 후 다시 시도해주세요.','The response is taking too long. Please try again later.') : t('생성 실패: ','Generation failed: ') + e.message;
     if (box) box.innerHTML = `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:12px;font-size:12.5px;color:#b91c1c">${msg}<br><span style="font-size:10.5px;color:#9ca3af">${t(`Edge Function(${TCS_ASSESS_FN}) 배포·Gemini 키 등록 여부를 확인해주세요.`,`Check that the Edge Function (${TCS_ASSESS_FN}) is deployed and the Gemini key is registered.`)}</span></div>`;
   } finally {
-    if (btn) { btn.disabled=false; btn.textContent=t('✨ 초안 생성','✨ Generate draft'); }
+    if (btn) { btn.disabled=false; btn.textContent=t('초안 만들기','Generate draft'); }
   }
 }
 
@@ -37401,10 +37406,10 @@ function renderAssessmentDraft(text) {
   lastAssessmentDraft = text;
   const box = document.getElementById('assess-result'); if (!box) return;
   box.innerHTML = `
-    <textarea id="assess-text" style="width:100%;min-height:150px;padding:12px;border:1px solid #ddd6fe;border-radius:10px;font:400 13.5px var(--font);color:var(--ink);line-height:1.85;background:#fff;resize:vertical">${escHtml(text)}</textarea>
+    <textarea id="assess-text" style="width:100%;min-height:150px;padding:12px;border:1px solid var(--border);border-radius:10px;font:400 13.5px var(--font);color:var(--ink);line-height:1.85;background:#fff;resize:vertical">${escHtml(text)}</textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px">
       <button onclick="copyAssessment()" style="height:32px;padding:0 13px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:8px;cursor:pointer;font:600 12px var(--font)">${t('📋 복사','📋 Copy')}</button>
-      <button onclick="applyAssessmentToRecord()" style="height:32px;padding:0 14px;border:none;background:#6d28d9;color:#fff;border-radius:8px;cursor:pointer;font:700 12px var(--font)">${t('📄 생기부 종합의견에 넣기','📄 Insert into record summary')}</button>
+      <button onclick="applyAssessmentToRecord()" style="height:32px;padding:0 14px;border:none;background:var(--accent);color:#fff;border-radius:8px;cursor:pointer;font:700 12px var(--font)">${t('생기부 종합의견에 넣기','Insert into record summary')}</button>
     </div>
     <div style="font-size:11px;color:#7c2d12;background:#fff7ed;border:1px solid #fed7aa;border-radius:9px;padding:9px 11px;margin-top:8px;line-height:1.7">
       ${t('⚠️ <b>AI가 만든 글을 그대로 넣을 수 없습니다.</b> 2026학년도 학교생활기록부 기재요령은 “AI를 활용하여 생성한 자료를 서술형 항목에 그대로 입력하는 행위”를 금지합니다. 윤문 보조로만 쓰시고, 넣기 전에 <b>학생의 실제 수행과 다른 허위·과장이 없는지</b> 반드시 확인하세요.',
@@ -37861,7 +37866,7 @@ function childAllowanceHtml(list) {
   const bal = curs.map(cur => {
     const tin  = list.filter(e => e.type==='income'  && (e.currency||'원')===cur).reduce((a,e)=>a+(Number(e.amount)||0),0);
     const tout = list.filter(e => e.type==='expense' && (e.currency||'원')===cur).reduce((a,e)=>a+(Number(e.amount)||0),0);
-    return `<div style="flex:1;min-width:170px;background:linear-gradient(135deg,#2a7a5a,#1d3a5f);border-radius:14px;padding:15px 17px;color:#fff">
+    return `<div style="flex:1;min-width:170px;background:#2a7a5a;border-radius:14px;padding:15px 17px;color:#fff">
       <div style="font-size:11.5px;opacity:.85">${t('남은 용돈','Balance')} (${curSign(cur)})</div>
       <div style="font-size:24px;font-weight:800;letter-spacing:-.02em">${allowMoney(tin-tout,cur)}</div>
       <div style="font-size:11px;opacity:.9;margin-top:3px">${t('수입','In')} ${allowMoney(tin,cur)} · ${t('지출','Out')} ${allowMoney(tout,cur)}</div>
@@ -38363,7 +38368,7 @@ function renderAllowance() {
     const outAll = allowEntries.filter(e=>e.type==='expense' && (e.currency||'원')===cur).reduce((a,e)=>a+(Number(e.amount)||0),0);
     const inP  = list.filter(e=>e.type==='income'  && (e.currency||'원')===cur).reduce((a,e)=>a+(Number(e.amount)||0),0);
     const outP = list.filter(e=>e.type==='expense' && (e.currency||'원')===cur).reduce((a,e)=>a+(Number(e.amount)||0),0);
-    return `<div style="flex:1;min-width:230px;background:linear-gradient(135deg,#2a7a5a,#2a5298);border-radius:18px;padding:18px 20px;color:#fff;box-shadow:var(--sh-2)">
+    return `<div style="flex:1;min-width:230px;background:#2a7a5a;border-radius:18px;padding:18px 20px;color:#fff;box-shadow:var(--sh-2)">
       <div style="font-size:12px;opacity:.85">${t('현재 잔액','Current balance')} (${curSign(cur)})</div>
       <div style="font-size:28px;font-weight:800;letter-spacing:-.02em;margin-top:2px">${allowMoney(inAll-outAll, cur)}</div>
       <div style="display:flex;gap:9px;margin-top:12px">

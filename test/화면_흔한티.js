@@ -1,0 +1,119 @@
+// 🎨 「AI 가 만든 화면」 티가 다시 끼어드는지 지키는 시험.
+//
+//  unslop 으로 훑어 고친 세 가지를 지킵니다:
+//    ① 옆줄 아이콘 14개가 모두 같은 선 그림일 것 (개선창만 💡 였습니다)
+//    ② 생기부 초안 칸에 보라색과 🤖·✨ 가 없을 것
+//    ③ 색이 도는 그라데이션이 없을 것
+//
+//  ⚠️ 글자로 찾지 않습니다. '💡 가 없나' 를 세면 이모지를 다른 걸로
+//     바꿔 놓아도 통과해 버립니다. 옆줄은 **그려진 아이콘의 종류와 크기**를
+//     재고, 그라데이션은 **두 색의 색상환 거리**를 잽니다. 그래야 새로
+//     들어온 것도 걸립니다.
+const fs = require('fs'), path = require('path');
+const { launch, openApp, ok, done, ROOT } = require('./_harness.js');
+
+// 색을 색상환 각도로. 거의 무채색이면 null (명암만 바뀌는 건 봐줍니다)
+function hue(hex) {
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d < 18) return null;
+  let h;
+  if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+(async () => {
+  console.log('\n══ 화면에 「AI 가 만든 티」 가 없는지 ══\n');
+
+  // ───────────────────────────────────────────────────────────
+  // ③ 색이 도는 그라데이션 — 파일 전체를 잽니다.
+  //    화면을 띄워 재면 '그 순간 안 그려진' 위젯은 빠집니다. 실제로
+  //    처음 훑을 때 1군데만 보였는데, 파일을 재니 9군데였습니다.
+  // ───────────────────────────────────────────────────────────
+  const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('\n');
+  const spun = [];
+  src.forEach((L, i) => {
+    [...L.matchAll(/linear-gradient\([^)]*\)/g)].forEach((m) => {
+      const hs = [...m[0].matchAll(/#[0-9a-fA-F]{6}/g)].map((x) => hue(x[0])).filter((x) => x !== null);
+      if (hs.length < 2) return;
+      let d = Math.max(...hs) - Math.min(...hs);
+      if (d > 180) d = 360 - d;                     // 색상환은 둥급니다
+      if (d > 25) spun.push(`줄 ${i + 1}: ${m[0].slice(0, 56)} (${Math.round(d)}°)`);
+    });
+  });
+  ok(spun.length === 0, '색이 25° 넘게 도는 그라데이션이 없다', spun.slice(0, 4).join(' / '));
+
+  const b = await launch();
+  const pg = await openApp(b, { as: 'teacher' });
+
+  // ───────────────────────────────────────────────────────────
+  // ① 옆줄 아이콘 — 숨어 있는 것까지 보이게 한 뒤 잽니다.
+  //    ⚠️ 여기서 한 번 데었습니다. sb-* 는 처음에 display:none 이라
+  //       그냥 재면 전부 0x0 이 나와 '다 똑같다' 고 통과합니다.
+  // ───────────────────────────────────────────────────────────
+  await pg.evaluate(() => { try { applySidebarRoles(); } catch (e) {} });
+  await pg.waitForTimeout(250);
+
+  //  ⚠️ '내 프로필'(sb-me)은 아이콘이 아니라 얼굴 사진 자리라 빼야 합니다.
+  //     id 로 빼면 단추 이름이 바뀔 때 조용히 샙니다. **구조로** 가릅니다 —
+  //     길잡이 단추는 아이콘 밑에 글자 딱지(<span>홈</span>)가 붙어 있고,
+  //     얼굴 자리는 그 딱지가 없습니다.
+  const icons = await pg.evaluate(() => {
+    const 길잡이 = [...document.querySelectorAll('.sb-btn[id^="sb-"]')]
+      .filter((el) => !!el.querySelector(':scope > span'));
+    return 길잡이.map((el) => {
+      const svg = el.querySelector('svg');
+      const first = el.firstElementChild;
+      const r = svg ? svg.getBoundingClientRect() : (first ? first.getBoundingClientRect() : { width: 0, height: 0 });
+      return {
+        id: el.id,
+        보임: getComputedStyle(el).display !== 'none',
+        선그림: !!svg,
+        너비: Math.round(r.width), 높이: Math.round(r.height),
+        획: svg ? (svg.getAttribute('stroke-width') || '') : '',
+      };
+    });
+  });
+  const shown = icons.filter((x) => x.보임);
+  ok(shown.length >= 10, `옆줄 단추가 ${shown.length}개 보인다 (재려면 여럿 보여야 합니다)`, shown.length);
+
+  const 그림아닌것 = shown.filter((x) => !x.선그림).map((x) => x.id);
+  ok(그림아닌것.length === 0, '옆줄 단추가 모두 선 그림이다 (이모지 아이콘 없음)', 그림아닌것.join(', '));
+
+  const 크기 = [...new Set(shown.filter((x) => x.선그림).map((x) => x.너비 + '×' + x.높이))];
+  ok(크기.length === 1, `옆줄 아이콘 크기가 한 가지다 → ${크기[0]}`, 크기.join(' · '));
+
+  const 획 = [...new Set(shown.filter((x) => x.선그림).map((x) => x.획))];
+  ok(획.length === 1, `옆줄 아이콘 획 굵기가 한 가지다 → ${획[0]}`, 획.join(' · '));
+
+  // ───────────────────────────────────────────────────────────
+  // ② 생기부 초안 칸 — 그려 놓고 '칠해진 색' 을 잽니다.
+  // ───────────────────────────────────────────────────────────
+  const card = await pg.evaluate(() => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-99999px;top:0;width:900px';
+    document.body.appendChild(host);
+    try { host.innerHTML = s360AssessmentCard(); } catch (e) { return { 오류: String(e) }; }
+    const 글 = host.textContent || '';
+    const 색 = [];
+    host.querySelectorAll('*').forEach((el) => {
+      const cs = getComputedStyle(el);
+      [cs.color, cs.backgroundColor, cs.borderTopColor, cs.backgroundImage].forEach((v) => v && 색.push(v));
+    });
+    host.remove();
+    return { 글, 색: 색.join(' ') };
+  });
+  ok(!card.오류, '초안 칸이 그려진다', card.오류);
+
+  // 보라 — 빨강과 파랑이 높고 초록이 낮은 색
+  const 보라 = [...String(card.색).matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)]
+    .map((m) => [+m[1], +m[2], +m[3]])
+    .filter(([r, g, bb]) => bb > 90 && r > 60 && bb - g > 60 && r - g > 30);
+  ok(보라.length === 0, '초안 칸에 보라색이 없다', 보라.slice(0, 3).map((c) => 'rgb(' + c.join(',') + ')').join(' '));
+
+  const 이모지 = (String(card.글).match(/\p{Extended_Pictographic}/gu) || []);
+  ok(이모지.length === 0, '초안 칸에 이모지가 없다', 이모지.join(' '));
+
+  await b.close();
+  done();
+})();
