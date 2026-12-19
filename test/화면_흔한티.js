@@ -114,6 +114,38 @@ function hue(hex) {
   const 이모지 = (String(card.글).match(/\p{Extended_Pictographic}/gu) || []);
   ok(이모지.length === 0, '초안 칸에 이모지가 없다', 이모지.join(' '));
 
+  //  ⚠️ 처음엔 초안 칸 하나만 봤습니다. 그래서 독후감 분석 **결과** 머리에
+  //     남아 있던 🤖 를 놓쳤습니다 — 눌러야 나오는 칸이라 화면에도 안 보입니다.
+  //     'AI 라고 티 내는 꾸밈' 을 쓰는 칸은 둘이니 둘 다 그려서 봅니다.
+  const ai = await pg.evaluate(() => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-99999px;top:0;width:900px';
+    document.body.appendChild(host);
+    const 글 = [], 색 = [];
+    try {
+      // 네 가지 판정(높음·있음·낮음·보류)을 다 그려 본다
+      ['high', 'medium', 'low', 'unknown'].forEach((lv) => {
+        host.innerHTML = renderAiAnalysis({ likelihood: lv, score: 50, summary: '', signals: [], excerpts: [] }, {}, 300);
+        글.push(host.textContent || '');
+        host.querySelectorAll('*').forEach((el) => {
+          const cs = getComputedStyle(el);
+          색.push(cs.color, cs.backgroundColor, cs.borderTopColor);
+        });
+      });
+    } catch (e) { host.remove(); return { 오류: String(e) }; }
+    host.remove();
+    return { 글: 글.join(' '), 색: 색.join(' ') };
+  });
+  ok(!ai.오류, '독후감 분석 결과 칸이 그려진다', ai.오류);
+
+  const 로봇 = (String(ai.글).match(/🤖|✨/gu) || []);
+  ok(로봇.length === 0, '분석 결과 머리에 🤖·✨ 가 없다', 로봇.join(' '));
+
+  const ai보라 = [...String(ai.색).matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)]
+    .map((m) => [+m[1], +m[2], +m[3]])
+    .filter(([r, g, bb]) => bb > 90 && r > 60 && bb - g > 60 && r - g > 30);
+  ok(ai보라.length === 0, '분석 결과 칸에 보라색이 없다', ai보라.slice(0, 3).map((c) => 'rgb(' + c.join(',') + ')').join(' '));
+
   await b.close();
   done();
 })();

@@ -17101,7 +17101,7 @@ function renderAiAnalysis(d, saveInfo, curWordCount) {
     : `<li style="color:var(--ink3);list-style:none">${empty}</li>`;
   return `<div style="margin-top:8px;background:${meta.bg};border:1.5px solid ${meta.bd};border-radius:12px;padding:13px 15px">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <span style="font-size:13px;font-weight:800;color:${meta.c}">🤖 ${meta.label}</span>
+      <span style="font-size:13px;font-weight:800;color:${meta.c}">${meta.label}</span>
       ${score!==null?`<span style="font-size:11px;font-weight:700;color:${meta.c};background:#fff;border:1px solid ${meta.bd};padding:1px 8px;border-radius:99px">${score}/100</span>`:''}
     </div>
     ${d.summary?`<div style="font-size:12.5px;color:var(--ink);line-height:1.6;margin-bottom:10px">${escHtml(String(d.summary))}</div>`:''}
