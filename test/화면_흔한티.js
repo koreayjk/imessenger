@@ -146,6 +146,52 @@ function hue(hex) {
     .filter(([r, g, bb]) => bb > 90 && r > 60 && bb - g > 60 && r - g > 30);
   ok(ai보라.length === 0, '분석 결과 칸에 보라색이 없다', ai보라.slice(0, 3).map((c) => 'rgb(' + c.join(',') + ')').join(' '));
 
+  // ───────────────────────────────────────────────────────────
+  // 학사관리·운영관리 — 이모지를 떼고 글자만 남긴 곳
+  //
+  //  ⚠️ 탭은 snBar() 라는 **공용 부품**을 지나갑니다. TCS·결재 탭줄도
+  //     같은 부품을 쓰고 거기는 아직 이모지가 있습니다. 그러니 '부품에
+  //     이모지가 없나' 로 재면 안 되고, **이 화면에 그려진 것**을 셉니다.
+  // ───────────────────────────────────────────────────────────
+  for (const [모드, 이름] of [['school', '학사관리'], ['ops', '운영관리']]) {
+    await pg.evaluate((m) => { try { setMode(m); } catch (e) {} }, 모드);
+    await pg.waitForTimeout(1100);
+
+    const r = await pg.evaluate(() => {
+      //  ⚠️ \p{Extended_Pictographic} 하나로 재면 ◀ ▶ 같은 **색 없는 삼각형
+      //     글자**까지 이모지로 잡습니다. 유니코드가 그것들도 '그림문자' 로
+      //     치기 때문인데, 화면에서는 그냥 글자색을 따르는 기호라 흔한 티가
+      //     아닙니다. '기본이 그림으로 그려지는 것' 만 셉니다 —
+      //       ① 기본이 이모지인 글자(✅ ➕ 📄)
+      //       ② 뒤에 FE0F 가 붙어 이모지로 그려 달라고 한 것(✏️ ⚙️)
+      //       ③ U+1F000 위쪽 그림문자 영역(🗂 🐷 …)
+      const EMO = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[\u{1F000}-\u{1FAFF}]/gu;
+      let 이모지 = [];
+      document.querySelectorAll('*').forEach((el) => {
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height) return;
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
+        const m = own.match(EMO);
+        if (m) 이모지 = 이모지.concat(m.map(() => own.replace(/\s+/g, ' ').trim().slice(0, 26)));
+      });
+      const tile = document.getElementById('school-header-icon');
+      return {
+        이모지: [...new Set(이모지)],
+        머리이름: (document.getElementById('school-header-name') || {}).textContent || '',
+        타일그림: !!(tile && tile.querySelector('svg')),
+        //  textContent 로 꽂으면 <svg …> 가 글자 그대로 보입니다. 그 사고를 잡습니다.
+        타일글자샘: /<svg/.test((tile && tile.textContent) || ''),
+        탭수: document.querySelectorAll('[data-snbar="school"] button').length,
+      };
+    });
+
+    ok(r.머리이름 === 이름, `${이름} 머리글이 맞다`, r.머리이름);
+    ok(r.탭수 >= 5, `${이름} 탭이 ${r.탭수}개 그려진다`, r.탭수);
+    ok(r.타일그림, `${이름} 머리 타일이 선 그림이다`, r.타일그림);
+    ok(!r.타일글자샘, `${이름} 머리 타일에 <svg 글자가 새지 않는다`, r.타일글자샘);
+    ok(r.이모지.length === 0, `${이름} 화면에 이모지가 없다`, r.이모지.slice(0, 5).join(' / '));
+  }
+
   await b.close();
   done();
 })();

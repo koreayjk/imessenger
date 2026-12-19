@@ -1927,7 +1927,7 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
     <div id="school-view" style="display:none;flex-direction:column;height:100%;background:var(--bg)">
       <div style="position:relative;height:56px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0">
         <div style="display:flex;align-items:center;gap:10px">
-          <div id="school-header-icon" style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#1d3a5f,#2a5298);display:flex;align-items:center;justify-content:center;font-size:16px">🏫</div>
+          <div id="school-header-icon" style="width:34px;height:34px;border-radius:10px;background:#1d3a5f;display:flex;align-items:center;justify-content:center"></div>
           <div>
             <div id="school-header-name" style="font-size:15px;font-weight:700;color:var(--ink)">학사관리</div>
             <div style="font-size:11px;color:var(--ink3)" id="school-header-sub">학생과 수업을 한 곳에서</div>
@@ -16167,14 +16167,14 @@ function snBar(barId, fn, items){
       <span style="font-size:9px;color:var(--ink3)">▼</span>
     </button></div>`;
   }
-  const btn = (x) => `<button onclick="${fn}('${x.key}')" title="${escAttr(x.title || x.label)}" style="height:30px;padding:0 12px;border:none;border-radius:8px;font:${x.active?'700':'600'} 12px var(--font);cursor:pointer;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:5px;background:${x.active?'#1d3a5f':'transparent'};color:${x.active?'#fff':'var(--ink2)'}">${x.icon||''} <span class="sn-lb" data-lb="${escAttr(x.label)}">${escHtml(x.label)}</span>${snBadge(x.badge, x.active)}</button>`;
+  const btn = (x) => `<button onclick="${fn}('${x.key}')" title="${escAttr(x.title || x.label)}" style="height:30px;padding:0 12px;border:none;border-radius:8px;font:${x.active?'700':'600'} 12px var(--font);cursor:pointer;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:5px;background:${x.active?'#1d3a5f':'transparent'};color:${x.active?'#fff':'var(--ink2)'}">${x.icon ? x.icon + ' ' : ''}<span class="sn-lb" data-lb="${escAttr(x.label)}">${escHtml(x.label)}</span>${snBadge(x.badge, x.active)}</button>`;
   let html = '', prev = null;
   items.forEach(x => { if (prev && x.group && x.group !== prev) html += '<span class="sn-sep"></span>'; if (x.group) prev = x.group; html += btn(x); });
   return `<div data-snbar="${barId}" style="display:inline-flex;align-items:center;gap:2px;background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:3px;white-space:nowrap">${html}</div>`;
 }
 function snSheetHtml(items, pick){
   const cell = (x, i) => `<button onclick="${pick}(${i})" style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:13px 6px;border:1.5px solid ${x.active?'#1d3a5f':'var(--border)'};background:${x.active?'var(--asoft)':'var(--surface)'};border-radius:13px;cursor:pointer;font:${x.active?'800':'600'} 12px var(--font);color:${x.active?'#1d3a5f':'var(--ink2)'}">
-    <span style="font-size:20px;line-height:1">${x.icon || '•'}</span>
+    ${x.icon ? `<span style="font-size:20px;line-height:1">${x.icon}</span>` : ''}
     <span class="sn-lb" style="text-align:center;line-height:1.35;word-break:keep-all" data-lb="${escAttr(x.label)}">${escHtml(x.label)}</span>
     ${x.badge ? `<span style="position:absolute;top:6px;right:7px;background:#e53935;color:#fff;font-size:10px;font-weight:700;border-radius:99px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 4px">${x.badge}</span>` : ''}
   </button>`;
@@ -26200,27 +26200,33 @@ const SCHOOL_GROUPS = {
 // section: 'school' = 학사(학생·수업) / 'ops' = 운영(살림·문서)
 // 두 화면은 같은 틀을 쓰고 탭 목록만 갈린다.
 const SCHOOL_TABS = [
-  { id:'student',    icon:'👤', label:t('학생','Students'),          group:'student', section:'school' },
-  { id:'record',     icon:'🗂', label:t('생활기록부','Records'),       group:'student', section:'school' },
-  { id:'reading',    icon:'📖', label:t('트리플스쿨','Triple School'), group:'student', section:'school' },
-  { id:'memory',     icon:'📜', label:t('성구암송','Memory'),          group:'student', section:'school' },
-  { id:'daily',      icon:'📋', label:t('일일기록','Daily log'),        group:'student', section:'school' },
-  { id:'review',     icon:'✍️', label:t('활동후기','Reviews'),          group:'student', section:'school' },
-  { id:'parents',    icon:'👨‍👩‍👧', label:t('학부모','Parents'),           group:'student', section:'school' },
-  { id:'feedback',   icon:'📬', label:t('주간 피드백','Weekly'),         group:'student', section:'school' },
-  { id:'timetable',  icon:'🗓', label:t('시간표','Timetable'),        group:'class',   section:'school' },
-  { id:'attendance', icon:'✅', label:t('출석부','Attendance'),       group:'class',   section:'school' },
-  { id:'leave',      icon:'📝', label:t('출결 신청','Leave'),         group:'class',   section:'school' },
-  { id:'lecture',    icon:'📺', label:t('사용법 강의','Guide'),       group:'grow',    section:'ops' },
-  { id:'training',   icon:'🎓', label:t('사역자 교육','Training'),    group:'grow',    section:'ops' },
-  { id:'tuition',    icon:'💰', label:t('재정','Finance'),           group:'money',   section:'ops' },
-  { id:'vehicle',    icon:'🚗', label:t('차량','Vehicles'),          group:'money',   section:'ops', admin:true },
-  { id:'newsletter', icon:'✉️', label:t('가정통신문','Newsletter'),    group:'doc',     section:'ops', admin:true },
-  { id:'cert',       icon:'📄', label:t('증명서','Certificates'),     group:'doc',     section:'ops', admin:true },
+  { id:'student',    label:t('학생','Students'),          group:'student', section:'school' },
+  { id:'record',     label:t('생활기록부','Records'),       group:'student', section:'school' },
+  { id:'reading',    label:t('트리플스쿨','Triple School'), group:'student', section:'school' },
+  { id:'memory',     label:t('성구암송','Memory'),          group:'student', section:'school' },
+  { id:'daily',      label:t('일일기록','Daily log'),        group:'student', section:'school' },
+  { id:'review',     label:t('활동후기','Reviews'),          group:'student', section:'school' },
+  { id:'parents',    label:t('학부모','Parents'),           group:'student', section:'school' },
+  { id:'feedback',   label:t('주간 피드백','Weekly'),         group:'student', section:'school' },
+  { id:'timetable',  label:t('시간표','Timetable'),        group:'class',   section:'school' },
+  { id:'attendance', label:t('출석부','Attendance'),       group:'class',   section:'school' },
+  { id:'leave',      label:t('출결 신청','Leave'),         group:'class',   section:'school' },
+  { id:'lecture',    label:t('사용법 강의','Guide'),       group:'grow',    section:'ops' },
+  { id:'training',   label:t('사역자 교육','Training'),    group:'grow',    section:'ops' },
+  { id:'tuition',    label:t('재정','Finance'),           group:'money',   section:'ops' },
+  { id:'vehicle',    label:t('차량','Vehicles'),          group:'money',   section:'ops', admin:true },
+  { id:'newsletter', label:t('가정통신문','Newsletter'),    group:'doc',     section:'ops', admin:true },
+  { id:'cert',       label:t('증명서','Certificates'),     group:'doc',     section:'ops', admin:true },
 ];
+//  ⚠️ icon 은 **그림(SVG) 글자**입니다. 넣는 자리에서 textContent 로 꽂으면
+//     <svg …> 가 글자 그대로 보입니다 — innerHTML 로 넣으세요. 여기 값은
+//     우리가 적은 것이라 바깥에서 들어오지 않습니다.
+const SCHOOL_ICON = (d) => `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const SCHOOL_SECTIONS = {
-  school: { icon:'🏫', name:t('학사관리','School'),     sub:t('학생과 수업을 한 곳에서','Students and classes in one place'), first:'student' },
-  ops:    { icon:'🗂', name:t('운영관리','Operations'), sub:t('공동체 살림과 문서','Community operations and documents'),    first:'tuition' },
+  school: { icon:SCHOOL_ICON('<path d="M22 9 12 4 2 9l10 5 10-5Z"/><path d="M6 11.5V17c0 1.1 2.7 2.5 6 2.5s6-1.4 6-2.5v-5.5"/>'),
+            name:t('학사관리','School'),     sub:t('학생과 수업을 한 곳에서','Students and classes in one place'), first:'student' },
+  ops:    { icon:SCHOOL_ICON('<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4L10 8h9.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-10Z"/>'),
+            name:t('운영관리','Operations'), sub:t('공동체 살림과 문서','Community operations and documents'),    first:'tuition' },
 };
 let schoolSection = 'school';   // 'school' | 'ops'
 
@@ -26229,7 +26235,7 @@ let schoolSection = 'school';   // 'school' | 'ops'
 function syncSchoolHeader() {
   const sec = SCHOOL_SECTIONS[schoolSection] || SCHOOL_SECTIONS.school;
   const icon = document.getElementById('school-header-icon');
-  if (icon) icon.textContent = sec.icon;
+  if (icon) icon.innerHTML = sec.icon;   // 그림(SVG) 이라 textContent 로는 글자가 그대로 보입니다
   const nm = document.getElementById('school-header-name');
   if (nm) nm.textContent = sec.name;
   const sub = document.getElementById('school-header-sub');
@@ -26339,7 +26345,7 @@ function renderSchoolMain() {
     if (sn0) sn0.innerHTML = schoolSubnavHtml();
   }
   const icon = document.getElementById('school-header-icon');
-  if (icon) icon.textContent = sec.icon;
+  if (icon) icon.innerHTML = sec.icon;   // 그림(SVG) 이라 textContent 로는 글자가 그대로 보입니다
   const nm = document.getElementById('school-header-name');
   if (nm) nm.textContent = sec.name;
   const sub = document.getElementById('school-header-sub');
@@ -29404,13 +29410,13 @@ function s360TimetableCard(entries) {
   const shown = entries.filter(e => (e.term || ttDefaultTerm()) === term);
   return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:14px">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-      <div style="font-size:14px;font-weight:700;color:var(--ink)">${t('🗓 개인 시간표','🗓 Personal timetable')}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--ink)">${t('개인 시간표','Personal timetable')}</div>
       ${entries.length?`<span style="font-size:11px;font-weight:700;color:#1d3a5f;background:var(--asoft);padding:2px 9px;border-radius:6px">${ttTermLabel(term)}</span>`:''}
       <span style="font-size:11px;color:var(--ink3)">${t('학생이 등록한 시간표','Timetable registered by the student')}</span>
       <div style="flex:1"></div>
       ${canAccessSchool() ? `<button onclick="ttEditFor('${escJs(s360Id)}','${escJs((schoolStudents.find(x=>x.id===s360Id)||{}).name || '')}')"
         style="height:30px;padding:0 12px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:8px;cursor:pointer;font:700 12px var(--font)"
-        title="${escAttr(t('아이 대신 개인 시간표를 짜요','Edit this student’s personal timetable'))}">✏️ ${t('짜 주기','Edit')}</button>` : ''}
+        title="${escAttr(t('아이 대신 개인 시간표를 짜요','Edit this student’s personal timetable'))}">${t('짜 주기','Edit')}</button>` : ''}
     </div>
     ${ttGridHtml(shown, false)}
   </div>`;
@@ -31763,11 +31769,11 @@ let tuiShowExempt = false;
 // 재정 하위탭. 학비·입출금은 공동체 살림이라 행정담당·관리자만,
 // 용돈·예치금은 학생을 직접 보는 교사·간사도 기록해야 해서 열어 둔다.
 const FIN_TABS = [
-  { key:'tuition',   icon:'💰', ko:'학비',   en:'Tuition',   admin:true },
-  { key:'allowance', icon:'🐷', ko:'용돈',   en:'Allowance' },
-  { key:'deposit',   icon:'🏦', ko:'예치금', en:'Deposit' },
-  { key:'offering',  icon:'🙏', ko:'헌금',   en:'Offerings', admin:true },
-  { key:'ledger',    icon:'📒', ko:'입출금', en:'Cash Book', admin:true },
+  { key:'tuition',   ko:'학비',   en:'Tuition',   admin:true },
+  { key:'allowance', ko:'용돈',   en:'Allowance' },
+  { key:'deposit',   ko:'예치금', en:'Deposit' },
+  { key:'offering',  ko:'헌금',   en:'Offerings', admin:true },
+  { key:'ledger',    ko:'입출금', en:'Cash Book', admin:true },
 ];
 let finTab = 'tuition';      // 재정 허브 하위탭: 'tuition' | 'allowance' | 'deposit' | 'ledger'
 function finVisibleTabs() {
@@ -31788,7 +31794,7 @@ function setFinTab(t) {
 function finTabBar() {
   const vis = finVisibleTabs();
   if (vis.length < 2) return '';   // 볼 게 하나뿐이면 탭 줄이 의미가 없다
-  const btn = (x) => `<button onclick="setFinTab('${x.key}')" style="height:36px;padding:0 16px;border:none;border-radius:9px;font:700 13px var(--font);cursor:pointer;background:${finTab===x.key?'#1d3a5f':'transparent'};color:${finTab===x.key?'#fff':'var(--ink2)'}">${x.icon} ${window.t(x.ko, x.en)}</button>`;
+  const btn = (x) => `<button onclick="setFinTab('${x.key}')" style="height:36px;padding:0 16px;border:none;border-radius:9px;font:700 13px var(--font);cursor:pointer;background:${finTab===x.key?'#1d3a5f':'transparent'};color:${finTab===x.key?'#fff':'var(--ink2)'}">${window.t(x.ko, x.en)}</button>`;
   return `<div style="display:inline-flex;gap:3px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:4px;margin-bottom:16px;flex-wrap:wrap">${vis.map(btn).join('')}</div>`;
 }
 function finGroupChips() {
@@ -32408,7 +32414,7 @@ function finInlineEditor() {
   const tBtn = (t,label,color)=>`<button onclick="finSetType('${t}')" style="flex:1;height:33px;border:none;border-radius:8px;font:700 12px var(--font);cursor:pointer;background:${finAddType===t?color:'var(--surface)'};color:${finAddType===t?'#fff':'var(--ink2)'}">${label}</button>`;
   // 통화는 공동체 설정 하나로 정해진다 (관리자 → 공동체 설정 → 통화)
   const catSel = isAllow ? `<select id="fin-cat" style="${inp}">${(ALLOW_CATS[finAddType]||[]).map(c=>`<option value="${c}">${c}</option>`).join('')}</select>` : '';
-  const form = `<div style="display:flex;gap:6px;margin-bottom:8px">${isAllow?tBtn('income',t('수입 ➕','Income ➕'),'#2a7a5a')+tBtn('expense',t('지출 ➖','Expense ➖'),'#c0392b'):tBtn('in',t('입금 ＋','Deposit ＋'),'#2a7a5a')+tBtn('out',t('출금 －','Withdraw －'),'#c0392b')}</div>
+  const form = `<div style="display:flex;gap:6px;margin-bottom:8px">${isAllow?tBtn('income',t('수입','Income'),'#2a7a5a')+tBtn('expense',t('지출','Expense'),'#c0392b'):tBtn('in',t('입금 ＋','Deposit ＋'),'#2a7a5a')+tBtn('out',t('출금 －','Withdraw －'),'#c0392b')}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
       <input id="fin-date" type="date" value="${attTodayStr()}" style="${inp}"/>
       ${catSel}
@@ -32428,7 +32434,7 @@ function finInlineEditor() {
       <button onclick="finDelEntry('${e.id}')" title="${t('삭제','Delete')}" style="border:none;background:transparent;cursor:pointer;color:#c0392b;font-size:12px">✕</button></div>`;
   }).join('');
   return `<div style="background:var(--s2);border:1px solid var(--border);border-radius:11px;padding:12px;margin:2px 0 10px">
-    <div style="font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:8px">${isAllow?t('🐷 용돈 기록','🐷 Allowance log'):t('🏦 입금 / 출금 기록','🏦 Deposit / Withdrawal log')}</div>
+    <div style="font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:8px">${isAllow?t('용돈 기록','Allowance log'):t('🏦 입금 / 출금 기록','🏦 Deposit / Withdrawal log')}</div>
     ${form}
     ${finEntries&&finEntries.length ? `<div style="font-size:11px;font-weight:700;color:var(--ink3);margin-top:4px">${t('최근 내역','Recent')}</div>${rows}` : `<div style="font-size:11.5px;color:var(--ink3);padding:6px 0">${t('아직 기록이 없어요.','No records yet.')}</div>`}
   </div>`;
@@ -32529,7 +32535,7 @@ async function renderFinBalances(kind) {
     ${finTabBar()}
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
       <div>
-        <div style="font-size:16px;font-weight:800;color:var(--ink)">${isAllow?t('🐷 용돈','🐷 Allowance'):t('🏦 예치금','🏦 Deposit')}</div>
+        <div style="font-size:16px;font-weight:800;color:var(--ink)">${isAllow?t('용돈','Allowance'):t('예치금','Deposit')}</div>
         <div style="font-size:11.5px;color:var(--ink3);margin-top:2px">${isAllow?t('학생을 누르면 바로 수입·지출을 기록해요 · 📄 를 누르면 그 기간 내역서를 PDF로 받습니다','Tap a student to record income or an expense · 📄 downloads a statement for the period'):t('학생을 누르면 바로 입금·출금을 기록해요 · 📄 를 누르면 그 기간 내역서를 PDF로 받습니다','Tap a student to record a deposit or withdrawal · 📄 downloads a statement for the period')}</div>
       </div>
       ${finPeriodBar()}
@@ -34157,7 +34163,7 @@ function renderTuition() {
     ${finTabBar()}
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
       <div>
-        <div style="font-size:18px;font-weight:800;color:var(--ink)">${t('💰 학비 납부 현황판','💰 Tuition Payment Board')}</div>
+        <div style="font-size:18px;font-weight:800;color:var(--ink)">${t('학비 납부 현황판','Tuition Payment Board')}</div>
         <div style="font-size:12px;color:var(--ink3);margin-top:2px">${t('칸을 눌러 그 달 학비 납부를 기록해요. 초록=납부(금액), 빨강=미납','Tap a cell to log tuition for that month. Green = paid (amount), red = unpaid')}</div>
         <div style="font-size:11.5px;color:var(--ink3);margin-top:2px">${t('학비를 내지 않는 분은 이름 앞 ✓ 를 눌러 빼 두세요 — 미납 계산에서도 빠집니다.','Use the ✓ next to a name to exclude someone who is not billed — they drop out of the unpaid totals too.')}</div>
       </div>
@@ -34171,7 +34177,7 @@ function renderTuition() {
         <div style="display:inline-flex;gap:2px;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:3px">
           ${Object.keys(CURRENCIES).map(v=>[v, curSign(v)+' '+t(curOf(v).ko.split(' ')[0], curOf(v).en.split(' ')[0])]).map(([v,l])=>`<button onclick="tuiCurrencyHint()" title="${escAttr(t('통화는 관리자 → 공동체 설정에서 한 번에 정합니다','Currency is set once in Admin → Community settings'))}" style="height:30px;padding:0 12px;border:none;border-radius:7px;cursor:${COMM_CUR===v?'default':'pointer'};font:700 12px var(--font);background:${COMM_CUR===v?'#1d3a5f':'transparent'};color:${COMM_CUR===v?'#fff':'var(--ink3)'}">${l}</button>`).join('')}
         </div>
-        <button onclick="printTuitionMatrix()" style="height:36px;padding:0 15px;border:none;background:linear-gradient(135deg,#1d3a5f,#2a5298);color:#fff;border-radius:9px;cursor:pointer;font:700 12.5px var(--font)">${t('📄 PDF (가로)','📄 PDF (landscape)')}</button>
+        <button onclick="printTuitionMatrix()" style="height:36px;padding:0 15px;border:none;background:linear-gradient(135deg,#1d3a5f,#2a5298);color:#fff;border-radius:9px;cursor:pointer;font:700 12.5px var(--font)">${t('PDF (가로)','PDF (landscape)')}</button>
       </div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
@@ -36565,12 +36571,12 @@ async function printCertificate() {
 //  학사 — 상담·생활지도 / 보건·건강 (학생별 기록 로그, 공용 엔진)
 // ════════════════════════════════════════════════════════════════════
 const LOG_SPECS = {
-  observation: { table:'observation_logs', file:'db/학사_관찰기록_DB설치.sql', icon:'📝', title:t('관찰 누가기록','Observation Log'),
+  observation: { table:'observation_logs', file:'db/학사_관찰기록_DB설치.sql', title:t('관찰 누가기록','Observation Log'),
     desc:t('평소 <b>지켜본 모습</b>을 한 줄씩 — 생기부 종합의견의 재료가 됩니다. (개입 없이 관찰한 것)','A line at a time on what you <b>observed</b> — material for the record summary. (Observed without intervening)'),
     cats:['학습','태도','인성','교우관계','특기·재능','칭찬','기타'],
     catColor:{ '학습':'#2a5298','태도':'#b8860b','인성':'#2a7a5a','교우관계':'#8e44ad','특기·재능':'#e67e22','칭찬':'#2a9d8f','기타':'#7f8c8d' },
     titlePh:t('한 줄 요약 (예: 발표 적극적)','One-line summary (e.g. active in class)'), bodyPh:t('관찰한 모습을 간단히 적어보세요','Briefly note what you observed') },
-  counseling: { table:'counseling_logs', file:'db/학사_상담_DB설치.sql', icon:'💬', title:t('상담·생활지도 기록','Counseling & Guidance Log'),
+  counseling: { table:'counseling_logs', file:'db/학사_상담_DB설치.sql', title:t('상담·생활지도 기록','Counseling & Guidance Log'),
     desc:t('면담·상담하거나 <b>생활지도한 일</b>을 기록해요. (선생님이 개입·지도한 내용)','Record interviews, counseling, or <b>guidance given</b>. (What the teacher intervened in or guided)'),
     cats:['상담','생활지도','주의','기타'],
     catColor:{ '상담':'#2a5298','생활지도':'#b8860b','주의':'#c0392b','기타':'#7f8c8d' },
@@ -36580,7 +36586,7 @@ const LOG_SPECS = {
     //     적어 넣는 일이 있어서, 적은 사람을 상담한 사람으로 덮으면 안 됩니다.
     who:{ idCol:'counselor_id', nameCol:'counselor_name',
           ko:'상담한 선생님', en:'Counselor', file:'db/학사_상담_상담한선생님_DB설치.sql' } },
-  health: { table:'health_logs', file:'db/학사_보건_DB설치.sql', icon:'🏥', title:t('보건·건강 기록','Health Log'),
+  health: { table:'health_logs', file:'db/학사_보건_DB설치.sql', title:t('보건·건강 기록','Health Log'),
     desc:t('보건실 방문·투약·병결 등 건강 관련 기록을 남깁니다.','Record health matters such as nurse-office visits, medication, and sick leave.'),
     cats:['보건실 방문','투약','병결','예방접종','기타'],
     catColor:{ '보건실 방문':'#2a5298','투약':'#8e44ad','병결':'#c0392b','예방접종':'#2a7a5a','기타':'#7f8c8d' },
@@ -36876,7 +36882,7 @@ function s360LogCard(kind, entries) {
     </div>`;
   }).join('') : '<div style="font-size:12px;color:var(--ink3);padding:8px 0">'+t('아직 기록이 없어요.','No entries yet.')+'</div>';
   return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:14px">
-    <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:3px">${spec.icon} ${spec.title}</div>
+    <div style="font-size:14px;font-weight:700;color:var(--ink);margin-bottom:3px">${spec.title}</div>
     <div style="font-size:11px;color:var(--ink3);margin-bottom:10px;line-height:1.5">${spec.desc||''}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
       <select id="s360-${kind}-cat" style="${inp}">${catOpts}</select>
@@ -36946,7 +36952,7 @@ async function renderS360Detail() {
 
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="font-size:14px;font-weight:700;color:var(--ink)">🗂 ${t('생활기록부 (종합기록부)','Student Record (Cumulative)')}</div>
+        <div style="font-size:14px;font-weight:700;color:var(--ink)">${t('생활기록부 (종합기록부)','Student Record (Cumulative)')}</div>
         <span style="font-size:11.5px;color:var(--ink3)">${t('작성·미리보기·PDF 출력은 생활기록부 탭에서','Write, preview and print in the Records tab')}</span>
         <div style="flex:1"></div>
         <button onclick="setSchoolSubMode('record')" style="height:32px;padding:0 14px;border:none;background:#1d3a5f;color:#fff;border-radius:9px;cursor:pointer;font:700 12px var(--font)">${t('생활기록부 열기 →','Open record →')}</button>
@@ -37011,8 +37017,8 @@ function s360AllowCard(entries) {
   const tBtn = (t,label,color)=>`<button onclick="s360SetAllowType('${t}')" style="flex:1;height:34px;border:none;border-radius:8px;font:700 12px var(--font);cursor:pointer;background:${s360AllowType===t?color:'var(--s2)'};color:${s360AllowType===t?'#fff':'var(--ink2)'}">${label}</button>`;
   const cBtn = (c,label)=>`<button onclick="s360SetAllowCur('${c}')" style="height:34px;padding:0 10px;border:1px solid ${s360AllowCur===c?'#1d3a5f':'var(--border)'};border-radius:8px;font:700 12px var(--font);cursor:pointer;background:${s360AllowCur===c?'#1d3a5f':'var(--surface)'};color:${s360AllowCur===c?'#fff':'var(--ink2)'}">${label}</button>`;
   const form = `<div style="background:var(--s2);border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:12px">
-    <div style="font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:8px">${t('➕ 선생님이 대신 기록','➕ Record on behalf of student')}</div>
-    <div style="display:flex;gap:6px;margin-bottom:8px">${tBtn('income',t('수입 ➕','Income ➕'),'#2a7a5a')}${tBtn('expense',t('지출 ➖','Expense ➖'),'#c0392b')}</div>
+    <div style="font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:8px">${t('선생님이 대신 기록','Record on behalf of student')}</div>
+    <div style="display:flex;gap:6px;margin-bottom:8px">${tBtn('income',t('수입','Income'),'#2a7a5a')}${tBtn('expense',t('지출','Expense'),'#c0392b')}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
       <input id="s360al-date" type="date" value="${attTodayStr()}" style="${inp}"/>
       <select id="s360al-cat" style="${inp}">${catOpts}</select>
@@ -37047,14 +37053,14 @@ function s360AllowCard(entries) {
 
   return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:14px">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-      <div style="font-size:14px;font-weight:700;color:var(--ink)">🐷 ${t('용돈기입장','Allowance Book')}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--ink)">${t('용돈기입장','Allowance Book')}</div>
       <span style="font-size:11px;color:var(--ink3)">${t('확인 · 대신 기록 · 수정','Review · record on behalf · edit')}</span>
       <div style="flex:1"></div>
       <span style="font-size:11px;color:var(--ink3)">${t(`전체 ${entries.length}건`,`${entries.length} total`)}</span>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${bal}</div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:12px">
-      <span style="font-size:11.5px;font-weight:700;color:var(--ink2)">${t('📄 기간 PDF','📄 Period PDF')}</span>
+      <span style="font-size:11.5px;font-weight:700;color:var(--ink2)">${t('기간 PDF','Period PDF')}</span>
       <input id="s360al-pdf-from" type="date" value="${(attTodayStr()).slice(0,8)}01" style="${inp}"/>
       <span style="color:var(--ink3);font-size:12px">~</span>
       <input id="s360al-pdf-to" type="date" value="${attTodayStr()}" style="${inp}"/>
@@ -37092,7 +37098,7 @@ function s360DepCard(entries) {
   const tBtn = (t,label,color)=>`<button onclick="s360SetDepType('${t}')" style="flex:1;height:34px;border:none;border-radius:8px;font:700 12px var(--font);cursor:pointer;background:${s360DepType===t?color:'var(--s2)'};color:${s360DepType===t?'#fff':'var(--ink2)'}">${label}</button>`;
   const cBtn = (c,label)=>`<button onclick="s360SetDepCur('${c}')" style="height:34px;padding:0 10px;border:1px solid ${s360DepCur===c?'#1d3a5f':'var(--border)'};border-radius:8px;font:700 12px var(--font);cursor:pointer;background:${s360DepCur===c?'#1d3a5f':'var(--surface)'};color:${s360DepCur===c?'#fff':'var(--ink2)'}">${label}</button>`;
   const form = `<div style="background:var(--s2);border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:12px">
-    <div style="font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:8px">${t('🏦 입금 / 출금 기록','🏦 Deposit / Withdraw record')}</div>
+    <div style="font-size:11.5px;font-weight:700;color:var(--ink2);margin-bottom:8px">${t('입금 / 출금 기록','Deposit / Withdraw record')}</div>
     <div style="display:flex;gap:6px;margin-bottom:8px">${tBtn('in',t('입금 ＋','Deposit ＋'),'#2a7a5a')}${tBtn('out',t('출금 －','Withdraw －'),'#c0392b')}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
       <input id="s360dep-date" type="date" value="${attTodayStr()}" style="${inp}"/>
@@ -37122,7 +37128,7 @@ function s360DepCard(entries) {
     ? `<div style="text-align:center;margin-top:8px"><button onclick="s360ToggleDepAll()" style="height:28px;padding:0 14px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:8px;cursor:pointer;font:600 11px var(--font)">${s360DepShowAll?t('접기','Collapse'):t(`전체 ${entries.length}건 보기`,`View all ${entries.length}`)}</button></div>` : '';
   return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:14px">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-      <div style="font-size:14px;font-weight:700;color:var(--ink)">🏦 ${t('예치금','Deposits')}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--ink)">${t('예치금','Deposits')}</div>
       <span style="font-size:11px;color:var(--ink3)">${t('공동체가 맡아두는 돈 · 입금/출금 기록','Money held by the community · deposit/withdraw record')}</span>
       <div style="flex:1"></div>
       <span style="font-size:11px;color:var(--ink3)">${t(`전체 ${entries.length}건`,`${entries.length} total`)}</span>
@@ -38448,7 +38454,7 @@ function renderAllowance() {
     <div style="flex:1 1 340px;min-width:0">
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px">
       <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:10px">${t('✏️ 새 기록','✏️ New Record')}</div>
-      <div style="display:flex;gap:8px;margin-bottom:10px">${typeBtn('income',t('수입 ➕','Income ➕'),'#2a7a5a')}${typeBtn('expense',t('지출 ➖','Expense ➖'),'#c0392b')}</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px">${typeBtn('income',t('수입','Income'),'#2a7a5a')}${typeBtn('expense',t('지출','Expense'),'#c0392b')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
         <input id="allow-date" type="date" value="${attTodayStr()}" style="${inp}"/>
         <select id="allow-cat" style="${inp}">${catOpts}</select>
