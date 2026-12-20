@@ -233,6 +233,56 @@ function hue(hex) {
   }
   await pg.evaluate(() => { try { APP_LANG = 'ko'; applyI18n(); } catch (e) {} });
 
+  // ───────────────────────────────────────────────────────────
+  // 로그인·회원가입 화면 — 앱을 켜면 모두가 **처음 보는** 곳
+  //
+  //  ⚠️ 시험 밑판은 들어가자마자 auth-screen 을 숨깁니다. 그냥 재면
+  //     전부 0x0 이라 '이모지가 없다' 로 통과해 버립니다 — 다시 보이게
+  //     한 뒤에 잽니다. (옆줄 아이콘 때 똑같이 데었습니다)
+  //  ※ 인사말 글 자체(샬롬 · 다시 만나서 반가워요)는 선교사님이 그대로
+  //     두기로 하셨습니다. 여기서 재는 것은 **이모지** 뿐입니다.
+  // ───────────────────────────────────────────────────────────
+  await pg.evaluate(() => {
+    const a = document.getElementById('auth-screen');
+    if (a) a.style.display = 'flex';
+    const app = document.getElementById('app');
+    if (app) app.style.display = 'none';
+  });
+  await pg.waitForTimeout(300);
+
+  for (const [탭, 이름] of [['signin', '로그인'], ['signup', '회원가입']]) {
+    const r = await pg.evaluate((t) => {
+      try { switchTab(t); } catch (e) {}
+      const EMO = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[\u{1F000}-\u{1FAFF}]/gu;
+      let 이모지 = [];
+      document.querySelectorAll('#auth-screen *').forEach((el) => {
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height) return;
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
+        const m = own.match(EMO);
+        if (m) 이모지 = 이모지.concat(m.map(() => own.replace(/\s+/g, ' ').trim().slice(0, 24)));
+      });
+      //  말을 바꿨을 때 되살아나는 것까지. data-ko·data-en 양쪽을 본다.
+      const 숨은 = [];
+      document.querySelectorAll('#auth-screen [data-ko],#auth-screen [data-en]').forEach((el) => {
+        ['data-ko', 'data-en'].forEach((k) => {
+          const v = el.getAttribute(k) || '';
+          if (v.match(EMO)) 숨은.push(k + '=' + v.slice(0, 20));
+        });
+      });
+      const 네모 = [...document.querySelectorAll('.feat-icon')];
+      return {
+        이모지: [...new Set(이모지)], 숨은,
+        네모수: 네모.length,
+        네모그림: 네모.filter((e) => e.querySelector('svg')).length,
+      };
+    }, 탭);
+
+    ok(r.이모지.length === 0, `${이름} 화면에 이모지가 없다`, r.이모지.slice(0, 5).join(' / '));
+    ok(r.숨은.length === 0, `${이름} 의 숨은 이름에도 이모지가 없다`, r.숨은.slice(0, 4).join(' / '));
+    ok(r.네모수 === 4 && r.네모그림 === 4, `안내 네모 4개가 모두 선 그림이다 (${이름})`, `${r.네모그림}/${r.네모수}`);
+  }
+
   await b.close();
   done();
 })();
