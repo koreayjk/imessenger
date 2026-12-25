@@ -183,11 +183,40 @@ const flow = async (pg) => pg.evaluate(() => {
     ok(!!aE && aE.srcAttr === null, '잠금풀이용 src 가 치워졌다');
 
     // ── 화면에 적히는 진단 줄 ────────────────────────────────────────
-    await A.waitForTimeout(1200);
-    const diag = await A.evaluate(() => {
-      const d = document.getElementById('call-diag'), q = document.getElementById('call-quiet');
-      return { d: d && d.textContent.trim(), q: q && q.style.display };
-    });
+    //  ⚠️ 여기서 다섯 번에 두 번쯤 어긋났습니다 — 늘 '내 마이크' 줄에서만.
+    //     1200ms 를 기다리고 **딱 한 번** 읽었기 때문입니다. 적히는 값은
+    //     micMax 인데 Math.max(micMax, mic) 로 **계속 올라가는 최댓값**이라,
+    //     그 1200ms 안에 아직 안 올라왔으면 0% 로 적힙니다. 코드는
+    //     멀쩡한데 시험만 어긋나는, 제일 나쁜 종류였습니다.
+    //
+    //     그래서 '얼마쯤 기다리면 되겠지' 를 **없앴습니다.** 재려는 값이
+    //     다 찰 때까지 들여다보고, 안 차면 8초 뒤에 그대로 어긋납니다.
+    //     (일부러 micMax 를 0 으로 묶어 ❌ 가 나는 것을 봤습니다.)
+    //
+    //  ⚠️ 마이크만 기다리면 안 됩니다. 1200ms 는 쪽지·꾸러미 수가 차기를
+    //     기다리는 몫도 했는데, 마이크는 1ms 만에 차기도 합니다. 그것만
+    //     보고 빠져나오면 **이번엔 쪽지 줄이 어긋납니다** — 어긋나는 자리만
+    //     옮기는 꼴입니다. 그래서 **재는 것 전부**를 기다립니다.
+    const 다찼나 = (s) => !!s
+      && /쪽지 ↑[1-9]/.test(s) && /↓[1-9]/.test(s)
+      && /줄 SUBSCRIBED/.test(s) && /상태 connected/.test(s)
+      && /소리 ↑[1-9][0-9]* ↓[1-9]/.test(s) && /내 마이크 [1-9][0-9]*%/.test(s);
+    const diag = await (async () => {
+      const 샌때 = Date.now(), 끝 = 샌때 + 8000;
+      let 마지막 = null, 걸린 = 0;
+      for (;;) {
+        마지막 = await A.evaluate(() => {
+          const d = document.getElementById('call-diag'), q = document.getElementById('call-quiet');
+          return { d: d && d.textContent.trim(), q: q && q.style.display };
+        });
+        걸린 = Date.now() - 샌때;
+        if (다찼나(마지막.d)) break;
+        if (Date.now() >= 끝) break;
+        await A.waitForTimeout(250);
+      }
+      console.log(`     진단 줄이 다 차기까지 ${걸린}ms` + (다찼나(마지막.d) ? '' : ' (안 참 — 아래에서 어긋납니다)'));
+      return 마지막;
+    })();
     console.log('     진단 줄:', diag.d);
     ok(!!diag.d && /쪽지 ↑[1-9]/.test(diag.d), '진단 — 보낸 쪽지 수가 적힌다');
     ok(!!diag.d && /↓[1-9]/.test(diag.d), '진단 — 받은 쪽지 수가 적힌다');
