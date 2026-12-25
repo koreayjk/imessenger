@@ -37125,7 +37125,6 @@ async function renderS360Detail() {
 
     ${s360TimetableCard(d.timetable||[])}
 
-    ${s360LogCard('observation', d.observation||[])}
     ${s360AssessmentCard()}
 
     <div id="s360-allow-wrap">${s360AllowCard(d.allowAll||[])}</div>
@@ -37516,6 +37515,31 @@ function tcsConfirmForbidden(text, section) {
 }
 
 const TCS_ASSESS_FN = 'draft-assessment';
+
+//  ── 생기부 초안의 재료: 일일기록 ──────────────────────────────────
+//   한 학생의 일일기록을 전부 읽어, 함수가 받는 모양으로 바꿉니다.
+//   ⚠️ 화면에 띄워 둔 dailyEntries 를 쓰면 안 됩니다 — 그건 지금 고른
+//      학생 것이고, 초안은 다른 학생을 눌러도 만들 수 있습니다.
+async function loadDailyForDraft(studentId) {
+  const { data, error } = await sb.from('daily_logs').select('*')
+    .eq('community_id', CID()).eq('student_id', studentId)
+    .order('date', { ascending: false }).order('created_at', { ascending: false }).limit(300);
+  if (error) return [];
+  return data || [];
+}
+
+//  다섯 칸(학교·과제·자기관리·생활·성장)을 한 줄씩 펴서 보냅니다.
+//  글이 없는 칸은 버립니다 — 빈 줄을 보내면 초안이 그걸 사실로 읽습니다.
+function dailyToDraft(rows) {
+  const out = [];
+  (rows || []).forEach((r) => {
+    DAILY_AREAS.forEach((a) => {
+      const v = (r[a.k] || '').trim();
+      if (v) out.push({ date: r.date, category: t(a.ko, a.en), title: '', content: v });
+    });
+  });
+  return out;
+}
 let lastAssessmentDraft = '';
 
 function s360AssessmentCard() {
@@ -37551,7 +37575,13 @@ async function generateAssessmentDraft() {
     ]);
     const payload = {
       studentName: s.name, grade: s.grade || '',
-      observations: (d.observation||[]).map(o=>({date:o.date,category:o.category,title:o.title,content:o.content})),
+      //  재료는 **일일기록**입니다. 예전에는 관찰 누가기록을 썼는데,
+      //  선교사님이 두 곳에 나눠 적는 대신 일일기록으로 모으기로 하셨습니다.
+      //  옛 관찰기록 26건은 일일기록으로 옮겨 두었으니 여기 다 들어옵니다.
+      //  ⚠️ 보내는 칸 이름은 observations 그대로입니다 — 함수가 그 이름으로
+      //     받습니다. 이름까지 바꾸면 함수도 같이 올려야 해서, 한쪽만 고쳐
+      //     초안이 빈 글이 되는 일을 만들지 않으려고 이름은 두었습니다.
+      observations: dailyToDraft(await loadDailyForDraft(s360Id)),
       //  ⚠️ 상담·생활지도 기록(counseling_logs)은 **보내지 않습니다.**
       //     생기부에는 원래 상담 내용을 적지 않습니다. 보내 봐야 쓸 수 없는
       //     재료이고, 아이가 털어놓은 이야기를 바깥 함수로 내보내는 일이라
@@ -41190,9 +41220,6 @@ function renderDaily() {
         ${e.author_name ? `<span style="font:500 11px var(--font);color:var(--ink3)">${escHtml(e.author_name)}</span>` : ''}
         ${bits.map(b => `<span style="font:700 11px var(--font);color:#fff;background:${b.o.c};padding:2px 8px;border-radius:6px">${escHtml(b.l)}: ${escHtml(t(b.o.ko, b.o.en))}</span>`).join('')}
         <div style="flex:1"></div>
-        ${e.to_record
-          ? `<span style="font:700 11px var(--font);color:#2a7a5a;background:#e8f5ee;padding:3px 9px;border-radius:7px">🗂 ${t('생기부에 넣음','In record')}</span>`
-          : `<button onclick="openDailyToRecord('${escJs(e.id)}')" style="height:28px;padding:0 10px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:8px;cursor:pointer;font:700 11.5px var(--font)">🗂 ${t('생기부로','To record')}</button>`}
         <button onclick="deleteDailyLog('${escJs(e.id)}')" title="${escAttr(t('삭제','Delete'))}" style="border:none;background:transparent;cursor:pointer;color:var(--ink3);font-size:14px">✕</button>
       </div>
       ${notes || `<div style="font:400 12.5px var(--font);color:var(--ink3);margin-top:6px">${t('적은 글 없음 — 고른 것만 있어요','No notes — only the quick picks')}</div>`}
@@ -41267,69 +41294,6 @@ async function deleteDailyLog(id) {
   if (!data || !data.length) { showUploadToast(t('지울 권한이 없어요','You cannot delete this')); return; }
   dailyEntries = dailyEntries.filter(e => e.id !== id);
   renderDaily();
-}
-
-// ── 🗂 생기부로 보내기 ────────────────────────────────────────────
-//  바로 집어넣지 않습니다. 생기부는 공식 문서라서, 적은 그대로 들어가면
-//  안 됩니다. 분류를 고르고 문장을 다듬어 보내게 합니다.
-function openDailyToRecord(id) {
-  const e = dailyEntries.find(x => x.id === id);
-  if (!e) return;
-  document.querySelectorAll('.d2r-modal').forEach(x => x.remove());
-  const spec = LOG_SPECS.observation;
-  const draft = DAILY_AREAS.filter(a => (e[a.k] || '').trim())
-    .map(a => t(a.ko, a.en) + ': ' + e[a.k].trim()).join('\n');
-  const title = (e.growth_note || e.academic_note || e.school_note || '').trim().split('\n')[0].slice(0, 40);
-  const m = document.createElement('div');
-  m.className = 'd2r-modal';
-  m.style.cssText = 'position:fixed;inset:0;z-index:320;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
-  m.onclick = (ev) => { if (ev.target === m) m.remove(); };
-  const inp = 'height:38px;padding:0 11px;border:1.5px solid var(--border);border-radius:9px;font:600 13px var(--font);color:var(--ink);background:var(--surface)';
-  m.innerHTML = `<div style="background:var(--surface);border-radius:18px;width:520px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;box-shadow:var(--sh-3)">
-    <div style="padding:16px 18px;border-bottom:1px solid var(--border)">
-      <div style="font:800 15px var(--font);color:var(--ink)">🗂 ${t('생기부(관찰 누가기록)로 보내기','Send to the record (observation log)')}</div>
-      <div style="font:500 12px var(--font);color:var(--ink3);margin-top:4px;line-height:1.7;word-break:keep-all">${t('생기부는 공식 문서예요. 분류를 고르고, 들어갈 문장을 다듬어 주세요.','The record is an official document. Pick a category and polish the wording.')}</div>
-    </div>
-    <div style="padding:14px 18px;overflow-y:auto;flex:1">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <select id="d2r-cat" style="${inp}">${spec.cats.map(c => `<option value="${escAttr(c)}">${escHtml(c)}</option>`).join('')}</select>
-        <input id="d2r-date" type="date" value="${escAttr(e.date || attTodayStr())}" style="${inp}"/>
-      </div>
-      <input id="d2r-title" value="${escAttr(title)}" placeholder="${escAttr(spec.titlePh)}" style="${inp};width:100%;margin-bottom:10px"/>
-      <textarea id="d2r-body" style="width:100%;min-height:150px;padding:11px;border:1.5px solid var(--border);border-radius:9px;font:400 13.5px var(--font);color:var(--ink);line-height:1.8;resize:vertical;background:var(--surface)">${escTa(draft)}</textarea>
-    </div>
-    <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px">
-      <button onclick="this.closest('.d2r-modal').remove()" style="flex:1;height:42px;border-radius:11px;border:none;background:var(--s3);color:var(--ink2);font:600 14px var(--font);cursor:pointer">${t('취소','Cancel')}</button>
-      <button onclick="sendDailyToRecord('${escJs(id)}')" style="flex:2;height:42px;border-radius:11px;border:none;background:#1d3a5f;color:#fff;font:700 14px var(--font);cursor:pointer">🗂 ${t('생기부에 넣기','Add to record')}</button>
-    </div>
-  </div>`;
-  document.body.appendChild(m);
-}
-
-async function sendDailyToRecord(id) {
-  const e = dailyEntries.find(x => x.id === id);
-  if (!e) return;
-  const body = ((document.getElementById('d2r-body') || {}).value || '').trim();
-  if (!body) { showUploadToast(t('들어갈 내용을 적어주세요','Write what should go in')); return; }
-  const row = {
-    community_id: CID(), student_id: e.student_id,
-    date: (document.getElementById('d2r-date') || {}).value || e.date,
-    category: (document.getElementById('d2r-cat') || {}).value || '기타',
-    title: ((document.getElementById('d2r-title') || {}).value || '').trim() || null,
-    content: body, author_name: ME.name || '', created_by: ME.id,
-  };
-  const { data, error } = await sb.from('observation_logs').insert(row).select('id').single();
-  if (error || !data) {
-    showUploadToast(schoolTableMissing(error)
-      ? t('관찰기록이 아직 설치되지 않았어요 (db/학사_관찰기록_DB설치.sql)','The observation log is not installed yet (db/학사_관찰기록_DB설치.sql)')
-      : t('보내기 실패: ','Failed: ') + ((error && error.message) || ''));
-    return;
-  }
-  // 두 번 보내지 않게 표시해 둔다
-  await sb.from('daily_logs').update({ to_record: true, observation_id: data.id, updated_at: new Date().toISOString() }).eq('id', id);
-  document.querySelectorAll('.d2r-modal').forEach(x => x.remove());
-  showUploadToast(t('🗂 생기부(관찰 누가기록)에 넣었어요','🗂 Added to the record'));
-  await renderDailyHub();
 }
 
 // ══════════════════════════════════════════════════════════════════

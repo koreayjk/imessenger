@@ -80,11 +80,27 @@ async function openChat(b, o) {
   ok(s.쌓임 === 'isolate', '부모가 제 쌓임칸을 가진다 (안 그러면 -1 이 화면 밖으로 샌다)', s.쌓임);
 
   // ── ② 진짜로 움직이나 ─────────────────────────────────────────
+  //  ⚠️ 처음엔 '칠해진 점 개수' 를 두 번 세어 견줬습니다. 틀린 자였습니다 —
+  //     송이 수와 크기가 그대로니 **개수는 눈이 움직여도 거의 안 바뀝니다.**
+  //     전체 시험을 돌릴 때 525 → 525 가 나와서 들통났습니다.
+  //     바뀌는 것은 **자리**이니 송이의 y 를 직접 봅니다.
   const a1 = await pg.evaluate(PAINTED);
-  await pg.waitForTimeout(900);
-  const a2 = await pg.evaluate(PAINTED);
   ok(a1 > 0, `천에 눈이 그려져 있다 (점 ${a1}개)`, a1);
-  ok(a1 !== a2, `0.9초 뒤 그림이 달라졌다 (${a1} → ${a2})`, `${a1} = ${a2}`);
+
+  const 자리 = () => pg.evaluate(() => (_snowFlakes || []).map((f) => Math.round(f.y)).join(','));
+  const y1 = await 자리();
+  //  느린 기계에서도 한 칸은 지나가도록 넉넉히 기다리되, 멈춰 있으면
+  //  끝까지 안 바뀌므로 기다림을 늘려도 통과해 버리지 않습니다.
+  let y2 = y1;
+  for (let k = 0; k < 20 && y2 === y1; k++) { await pg.waitForTimeout(100); y2 = await 자리(); }
+  ok(y2 !== y1, '눈송이가 아래로 내려갔다 (자리가 바뀜)', `${y1.slice(0, 40)} … 그대로`);
+
+  //  내려가기만 하고 좌우로 안 흔들리면 눈이 아니라 빗줄기입니다.
+  const 흔들 = await pg.evaluate(() => {
+    const f = (_snowFlakes || [])[0];
+    return f ? { 폭: Math.round(f.drift), 속도: Math.round(f.vy) } : null;
+  });
+  ok(흔들 && 흔들.폭 > 0 && 흔들.속도 > 0, `좌우로 흔들리며 내려온다 (폭 ${흔들 && 흔들.폭}, 속도 ${흔들 && 흔들.속도})`, JSON.stringify(흔들));
 
   // ── ③ 끄면 정말 멈추나 ───────────────────────────────────────
   await pg.evaluate(() => { try { snowToggle(); } catch (e) {} });
