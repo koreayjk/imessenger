@@ -1,5 +1,10 @@
 // Supabase Edge Function: draft-assessment
-// 학생의 관찰기록·출결·상담·독서·활동을 모아 생기부 "행동특성 및 종합의견" 초안을 작성합니다.
+// 학생의 관찰기록·출결·독서·활동을 모아 생기부 "행동특성 및 종합의견" 초안을 작성합니다.
+//
+//  ⚠️ 상담·생활지도 기록은 **일부러 뺐습니다.** 생기부에는 원래 상담
+//     내용을 적지 않습니다. 보내는 쪽(index.html)에서도 안 싣지만, 여기서도
+//     한 번 더 막습니다 — 옛 화면이나 다른 곳에서 counseling 을 실어 보내도
+//     프롬프트에는 안 들어갑니다.
 // 앱(index.html)의 generateAssessmentDraft() 가 호출하며, 응답은 { draft: "..." } 형식.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -28,7 +33,6 @@ Deno.serve(async (req) => {
     const name = (b.studentName || "이 학생").toString();
     const grade = (b.grade || "").toString();
     const obs: any[] = b.observations || [];
-    const cons: any[] = b.counseling || [];
     const att = b.attendance || {};
     const reading: any[] = b.reading || [];
     const writings: any[] = b.writings || [];
@@ -52,7 +56,7 @@ Deno.serve(async (req) => {
 - 순수하게 종합의견 본문만 출력(제목·머리말·따옴표 없이).
 
 [자료]
-${attLine}${sec("관찰 누가기록", obs)}${sec("상담·생활지도", cons)}${sec("독서활동", reading)}${sec("활동/후기", writings)}`;
+${attLine}${sec("관찰 누가기록", obs)}${sec("독서활동", reading)}${sec("활동/후기", writings)}`;
 
     const geminiRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${GEMINI_API_KEY}`,
