@@ -14684,24 +14684,24 @@ function tcsLevelOfGrade(gradeNum) {
 }
 
 const TCS_SECTIONS = [
-  { id:'personal',   icon:'👤', label:'인적·학적사항',   labelEn:'Personal & Enrollment' },
-  { id:'school',     icon:'🏫', label:'학적 변동',       labelEn:'Enrollment History' },
-  { id:'attendance', icon:'📅', label:'출결상황',        labelEn:'Attendance' },
-  { id:'awards',     icon:'🏆', label:'수상경력',        labelEn:'Awards', levels:['middle','high'] },
+  { id:'personal',   label:'인적·학적사항',   labelEn:'Personal & Enrollment' },
+  { id:'school',     label:'학적 변동',       labelEn:'Enrollment History' },
+  { id:'attendance', label:'출결상황',        labelEn:'Attendance' },
+  { id:'awards',     label:'수상경력',        labelEn:'Awards', levels:['middle','high'] },
   //  📜 자격증 — 교육부 서식에는 **고등학교**에만 있는 항목입니다.
   //  그런데 중학생도 자격증을 따 옵니다 (개선창 · 김환경 간사).
   //  중학교에도 엽니다. 다만 공식 서식에 없는 학교급이라는 것은
   //  그 화면에 적어 둡니다 — 모르고 공식 서류인 줄 알면 안 됩니다.
-  { id:'certs',      icon:'📜', label:'자격증·NCS',      labelEn:'Certificates & NCS', levels:['middle','high'] },
-  { id:'violence',   icon:'⚖️',  label:'학교폭력 조치상황', labelEn:'School Violence Measures' },
-  { id:'activities', icon:'🏃', label:'창의적 체험활동',  labelEn:'Creative Activities' },
-  { id:'service',    icon:'🤝', label:'봉사활동 실적',    labelEn:'Volunteer Record' },
-  { id:'freesem',    icon:'🌱', label:'자유학기활동',     labelEn:'Free Semester', levels:['middle'] },
-  { id:'academic',   icon:'📚', label:'교과학습발달상황', labelEn:'Academic' },
-  { id:'reading',    icon:'📖', label:'독서활동상황',     labelEn:'Reading', levels:['middle','high'] },
-  { id:'faith',      icon:'✝️',  label:'신앙 및 인성',    labelEn:'Faith & Character' },
-  { id:'career',     icon:'🎯', label:'진로 및 진학',    labelEn:'Career' },
-  { id:'comment',    icon:'✍️',  label:'행동특성 및 종합의견', labelEn:'Behavior & Overall' },
+  { id:'certs',      label:'자격증·NCS',      labelEn:'Certificates & NCS', levels:['middle','high'] },
+  { id:'violence',   label:'학교폭력 조치상황', labelEn:'School Violence Measures' },
+  { id:'activities', label:'창의적 체험활동',  labelEn:'Creative Activities' },
+  { id:'service',    label:'봉사활동 실적',    labelEn:'Volunteer Record' },
+  { id:'freesem',    label:'자유학기활동',     labelEn:'Free Semester', levels:['middle'] },
+  { id:'academic',   label:'교과학습발달상황', labelEn:'Academic' },
+  { id:'reading',    label:'독서활동상황',     labelEn:'Reading', levels:['middle','high'] },
+  { id:'faith',      label:'신앙 및 인성',    labelEn:'Faith & Character' },
+  { id:'career',     label:'진로 및 진학',    labelEn:'Career' },
+  { id:'comment',    label:'행동특성 및 종합의견', labelEn:'Behavior & Overall' },
 ];
 
 // 이 학생에게 보여야 할 항목만
@@ -15102,7 +15102,7 @@ function renderTcsSectionList() {
           <div style="font-size:11px;color:rgba(255,255,255,.6)">${t('섹션 완성','Sections done')}</div>
         </div>
         <button onclick="showTcsPreview()" title="${t('학년별로 미리보기하고 PDF로 출력해요','Preview by grade and print as PDF')}"
-          style="height:38px;padding:0 15px;border:none;border-radius:10px;background:rgba(255,255,255,.95);color:#1d3a5f;cursor:pointer;font:700 12.5px var(--font);flex-shrink:0">${t('📄 미리보기 / 출력','📄 Preview / Print')}</button>
+          style="height:38px;padding:0 15px;border:none;border-radius:10px;background:rgba(255,255,255,.95);color:#1d3a5f;cursor:pointer;font:700 12.5px var(--font);flex-shrink:0">${t('미리보기 / 출력','Preview / Print')}</button>
       </div>
 
       ${isTeacher() ? `
@@ -15118,12 +15118,12 @@ function renderTcsSectionList() {
         </div>
         <div style="font-size:11px;margin-top:8px;color:${gradeNum!==null?'#1d4ed8':'#854d0e'}">
           ${gradeNum!==null
-            ? t(`📌 <b>${gradeStr}</b> 기준으로 완료 여부 표시. 출결·성적은 현재 학년 칸이 채워져야 ✅ 완료예요.`, `📌 Completion is shown based on <b>${gradeStr}</b>. Attendance & grades count as ✅ complete only when the current grade's cell is filled.`)
+            ? t(`<b>${gradeStr}</b> 기준으로 완료 여부 표시. 출결·성적은 현재 학년 칸이 채워져야 완료예요.`, `Completion is shown based on <b>${gradeStr}</b>. Attendance & grades count as complete only when the current grade's cell is filled.`)
             : t(`⚠️ 학년이 아직 없어요. 여기서 학년을 정하면 출결·성적 완료 여부가 표시됩니다. (학생 본인도 프로필에서 설정 가능)`, `⚠️ No grade set yet. Setting a grade here enables completion tracking for attendance & grades. (Students can also set it in their profile.)`)}
         </div>
       </div>` : (gradeNum !== null ? `
       <div style="background:#dbeafe;border:1.5px solid #93c5fd;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#1d4ed8">
-        ${t(`📌 <b>${gradeStr}</b> 기준으로 완료 여부 표시. 출결·성적은 현재 학년 칸이 채워져야 ✅ 완료예요.`, `📌 Completion is shown based on <b>${gradeStr}</b>. Attendance & grades count as ✅ complete only when the current grade's cell is filled.`)}
+        ${t(`<b>${gradeStr}</b> 기준으로 완료 여부 표시. 출결·성적은 현재 학년 칸이 채워져야 완료예요.`, `Completion is shown based on <b>${gradeStr}</b>. Attendance & grades count as complete only when the current grade's cell is filled.`)}
       </div>` : `
       <div style="background:#fef9c3;border:1.5px solid #fde047;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#854d0e">
         ${t('⚠️ 학생 프로필에 학년이 등록되지 않았어요. 프로필에서 학년을 먼저 설정해주세요.','⚠️ No grade is registered in the student profile. Please set the grade in the profile first.')}
@@ -15144,7 +15144,6 @@ function renderTcsSectionList() {
             transition:border-color .15s var(--ease-out),transform .15s var(--ease-out),background .15s var(--ease-out);display:flex;align-items:center;gap:12px"
             onmouseover="this.style.borderColor='#2a5298';hoverLift(this,'translateY(-1px)')"
             onmouseout="this.style.borderColor='${done?'#2a5298':partial?'#93c5fd':'var(--border)'}';this.style.transform=''">
-            <div style="font-size:22px">${sec.icon}</div>
             <div style="flex:1">
               <div style="font-size:13px;font-weight:600;color:var(--ink)">${APP_LANG==='en' ? sec.labelEn : sec.label}</div>
               <div style="font-size:11px;margin-top:1px;color:${done?'#2a5298':partial?'#3b82f6':'var(--ink3)'}">
@@ -15175,7 +15174,6 @@ function openTcsSection(sectionId) {
     <div style="max-width:680px">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px">
         <button onclick="renderTcsSectionList()" style="height:32px;padding:0 12px;border-radius:8px;border:1.5px solid var(--border);background:white;color:var(--ink2);font:500 12px var(--font);cursor:pointer">${t('← 목록','← List')}</button>
-        <div style="font-size:22px">${sec.icon}</div>
         <div style="font-size:16px;font-weight:700;color:var(--ink)">${APP_LANG==='en' ? sec.labelEn : sec.label}</div>
       </div>
 
@@ -15183,7 +15181,7 @@ function openTcsSection(sectionId) {
         ${fields.map(f => renderTcsField(f, data[f.key])).join('')}
         <button onclick="saveTcsSection('${sectionId}')"
           style="width:100%;height:42px;border-radius:11px;border:none;background:linear-gradient(135deg,#1d3a5f,#2a5298);color:white;font:600 14px var(--font);cursor:pointer;margin-top:8px;box-shadow:0 4px 12px rgba(29,58,95,.25)">
-          ${t('💾 저장하기','💾 Save')}
+          ${t('저장하기','Save')}
         </button>
       </div>
     </div>`;
@@ -15492,7 +15490,7 @@ function renderAcademicEditor() {
     <div style="max-width:680px">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
         <button onclick="renderTcsSectionList()" style="height:32px;padding:0 12px;border-radius:8px;border:1.5px solid var(--border);background:white;color:var(--ink2);font:500 12px var(--font);cursor:pointer">${t('← 목록','← List')}</button>
-        <div style="font-size:22px">📚</div>
+        
         <div style="font-size:16px;font-weight:700;color:var(--ink)">${t('교과학습 발달 (성적)','Academic Development (Grades)')}</div>
       </div>
 
@@ -15513,7 +15511,7 @@ function renderAcademicEditor() {
 
       <div class="adm-card" id="acad-monthly" style="margin-top:16px">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;flex-wrap:wrap;gap:8px">
-          <div style="font-size:14px;font-weight:700;color:var(--adeep)">📅 ${activeLabel} ${t('월말평가','Monthly assessment')}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--adeep)">${activeLabel} ${t('월말평가','Monthly assessment')}</div>
           <div id="acad-mon-avg" style="font-size:12px;font-weight:700;color:#b45309"></div>
         </div>
         <div style="font-size:11px;color:var(--ink3);line-height:1.6;margin-bottom:12px">${t('달마다 보는 평가를 적어요. <b>학기 성적과는 따로</b> 쌓이고, 생기부 별지 출력에는 들어가지 않습니다.','Record monthly assessments here. Kept <b>separate from term grades</b>; not included in the official record printout.')}</div>
@@ -15534,7 +15532,7 @@ function renderAcademicEditor() {
 
       <button onclick="saveAcademicSection()"
         style="width:100%;height:44px;border-radius:11px;border:none;background:#1d3a5f;color:white;font:700 14px var(--font);cursor:pointer;margin-top:16px">
-        ${t('💾 저장하기','💾 Save')}
+        ${t('저장하기','Save')}
       </button>
     </div>`;
 
@@ -15856,7 +15854,7 @@ function renderAttendanceEditor() {
     <div style="max-width:680px">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
         <button onclick="renderTcsSectionList()" style="height:32px;padding:0 12px;border-radius:8px;border:1.5px solid var(--border);background:white;color:var(--ink2);font:500 12px var(--font);cursor:pointer">${t('← 목록','← List')}</button>
-        <div style="font-size:22px">📅</div>
+        
         <div style="font-size:16px;font-weight:700;color:var(--ink)">${t('출결사항','Attendance')}</div>
       </div>
 
@@ -15874,7 +15872,7 @@ function renderAttendanceEditor() {
 
       <button onclick="saveAttendanceSection()"
         style="width:100%;height:44px;border-radius:11px;border:none;background:#1d3a5f;color:white;font:700 14px var(--font);cursor:pointer;margin-top:16px">
-        ${t('💾 저장하기','💾 Save')}
+        ${t('저장하기','Save')}
       </button>
     </div>`;
   refreshAttendanceRate();
@@ -15977,11 +15975,10 @@ function renderListEditor() {
     <div style="max-width:680px">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
         <button onclick="renderTcsSectionList()" style="height:32px;padding:0 12px;border-radius:8px;border:1.5px solid var(--border);background:white;color:var(--ink2);font:500 12px var(--font);cursor:pointer">${t('← 목록','← List')}</button>
-        <div style="font-size:22px">${sec.icon}</div>
         <div style="font-size:16px;font-weight:700;color:var(--ink)">${APP_LANG==='en' ? sec.labelEn : sec.label}</div>
       </div>
       <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:10px;padding:9px 13px;margin-bottom:${lvNote ? '8px' : '16px'};font-size:12px;color:#1d4ed8">
-        ${t('📋 입력 항목:','📋 Fields:')} <b>${guideline}</b>
+        ${t('입력 항목:','Fields:')} <b>${guideline}</b>
       </div>
       ${lvNote ? `<div data-lv-note style="background:#fff8ec;border:1.5px solid #f0dfba;border-radius:10px;padding:9px 13px;margin-bottom:16px;font-size:12px;color:#9a6b12;line-height:1.65">
         ⚠️ ${escHtml(lvNote)}
@@ -15997,7 +15994,7 @@ function renderListEditor() {
 
       <button onclick="saveListSection()"
         style="width:100%;height:44px;border-radius:11px;border:none;background:#1d3a5f;color:white;font:700 14px var(--font);cursor:pointer;margin-top:16px">
-        ${t('💾 저장하기','💾 Save')}
+        ${t('저장하기','Save')}
       </button>
     </div>`;
 }
@@ -16396,7 +16393,7 @@ const READING_CAT_ORDER = { 'Gospel School': 0, 'Disciple School': 1, 'Calling S
 
 // 한글책 / 영어책 — 같은 책이라도 읽은 언어를 따로 센다 (기록도 따로 쌓인다)
 const READING_LANGS = ['ko', 'en'];
-const READING_LANG_LABEL = { ko: ['📕 한글책', '📕 Korean'], en: ['📗 영어책', '📗 English'] };
+const READING_LANG_LABEL = { ko: ['한글책', 'Korean'], en: ['영어책', 'English'] };
 // lang 칼럼을 아직 안 깔았으면 기존 책은 전부 영어책으로 본다
 function bookLang(b) { return (b && b.lang === 'ko') ? 'ko' : 'en'; }
 let readingLang = (() => { try { return localStorage.getItem('tcs_reading_lang') === 'ko' ? 'ko' : 'en'; } catch (_) { return 'en'; } })();
@@ -17234,7 +17231,7 @@ async function renderTcsReadingUnified() {
     if (!readingBooks.length) {
       const { data: books, error: bErr } = await sb.from('reading_books').select('*').order('category').order('sort').order('title');
       if (bErr) {
-        main.innerHTML = `<div style="max-width:560px;margin:30px auto;text-align:center"><div style="font-size:40px;margin-bottom:12px">🗄️</div><div style="font-size:16px;font-weight:700;margin-bottom:8px">${t('데이터베이스 설정이 필요해요','Database setup required')}</div><div style="font-size:13px;color:var(--ink3);line-height:1.8">${t('제공해드린 <b>db/필독서_DB설치.sql</b>을 Supabase → SQL Editor에서 실행해주세요.','Run the provided <b>db/필독서_DB설치.sql</b> in Supabase → SQL Editor.')}</div><div style="font-size:11px;color:#b91c1c;margin-top:14px">${bErr.message || ''}</div></div>`;
+        main.innerHTML = `<div style="max-width:560px;margin:30px auto;text-align:center"><div style="font-size:16px;font-weight:700;margin-bottom:8px">${t('데이터베이스 설정이 필요해요','Database setup required')}</div><div style="font-size:13px;color:var(--ink3);line-height:1.8">${t('제공해드린 <b>db/필독서_DB설치.sql</b>을 Supabase → SQL Editor에서 실행해주세요.','Run the provided <b>db/필독서_DB설치.sql</b> in Supabase → SQL Editor.')}</div><div style="font-size:11px;color:#b91c1c;margin-top:14px">${bErr.message || ''}</div></div>`;
         return;
       }
       readingBooks = sortReadingBooks(books || []);
@@ -17288,10 +17285,10 @@ async function renderTcsReadingUnified() {
     const nc = noteCounts[b.id] || 0;
     const ok = wc >= MIN_REPORT_WORDS;
     return `<div style="border:1.5px solid #bfdbfe;background:#f0f7ff;border-radius:11px;padding:11px 13px;margin-bottom:8px">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:0;font-size:13.5px;font-weight:700;color:var(--ink)">${b.title} <span style="font-size:11px;font-weight:500;color:var(--ink3)">${READING_CAT_SHORT[b.category] || b.category}</span></div><div style="font-size:11px;color:#1d4ed8">${l.read_date || ''}${l.include_in_record ? t(' · 📋기록부',' · 📋Record') : ''}</div></div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:0;font-size:13.5px;font-weight:700;color:var(--ink)">${b.title} <span style="font-size:11px;font-weight:500;color:var(--ink3)">${READING_CAT_SHORT[b.category] || b.category}</span></div><div style="font-size:11px;color:#1d4ed8">${l.read_date || ''}${l.include_in_record ? t(' · 기록부',' · Record') : ''}</div></div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">
-      <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#e0edff;color:#1d4ed8">📝 ${t('메모','Notes')} ${nc}${t('회','×')}</span>
-      <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:${ok?'#e8f5ee':'#fdf6e3'};color:${ok?'#15803d':'#8b6914'}">${ok?'✅':'⏳'} ${wc}${t('단어',' words')}</span>
+      <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#e0edff;color:#1d4ed8">${t('메모','Notes')} ${nc}${t('회','×')}</span>
+      <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:${ok?'#e8f5ee':'#fdf6e3'};color:${ok?'#15803d':'#8b6914'}">${ok?'✓ ':''}${wc}${t('단어',' words')}</span>
       <div style="flex:1"></div>
       ${l.report ? `<button onclick="analyzeReadingReport('${b.id}',this)" style="height:28px;padding:0 12px;border:1px solid var(--border);background:var(--s2);color:var(--ink2);border-radius:8px;font:700 11.5px var(--font);cursor:pointer">${t('독후감 봐주기','Check report')}</button>` : ''}
     </div>
@@ -17305,7 +17302,7 @@ async function renderTcsReadingUnified() {
   const notedRows = notedUnfinished.length ? notedUnfinished.map(b => `
     <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px dashed var(--border);border-radius:9px;margin-bottom:6px">
       <div style="flex:1;min-width:0;font-size:12.5px;color:var(--ink)">${b.title} <span style="font-size:11px;color:var(--ink3)">${READING_CAT_SHORT[b.category] || b.category}</span></div>
-      <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#e0edff;color:#1d4ed8">📝 ${noteCounts[b.id]}${t('회','×')}</span>
+      <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#e0edff;color:#1d4ed8">${noteCounts[b.id]}${t('회','×')}</span>
       <span style="font-size:10.5px;color:#8b6914;font-weight:700">${t('미제출','Not submitted')}</span>
     </div>`).join('') : '';
 
@@ -17318,7 +17315,7 @@ async function renderTcsReadingUnified() {
         <div style="flex:1;min-width:0;font-size:13px;color:var(--ink)">${b.title}${(b.author || b.publisher) ? `<span style="font-size:11px;color:var(--ink3)"> · ${[b.author, b.publisher].filter(Boolean).join(' · ')}</span>` : ''}</div>
         <button onclick="deleteReadingBook('${b.id}')" style="width:26px;height:26px;border-radius:7px;border:1.5px solid var(--border);background:white;color:#ef4444;font-size:14px;cursor:pointer;flex-shrink:0">×</button>
       </div>`).join('')}`).join('');
-    return `${step ? `<div style="font-size:13px;font-weight:800;color:var(--ink);margin:16px 0 4px;padding-bottom:5px;border-bottom:2px solid var(--adeep)">📘 Step ${step}</div>` : `<div style="font-size:13px;font-weight:800;color:var(--ink);margin:16px 0 4px">${t('직접 추가한 책','Manually Added')}</div>`}${inner}`;
+    return `${step ? `<div style="font-size:13px;font-weight:800;color:var(--ink);margin:16px 0 4px;padding-bottom:5px;border-bottom:2px solid var(--adeep)">Step ${step}</div>` : `<div style="font-size:13px;font-weight:800;color:var(--ink);margin:16px 0 4px">${t('직접 추가한 책','Manually Added')}</div>`}${inner}`;
   }).join('');
   const catOpts = READING_CATEGORIES.map(c => `<option value="${c}">${READING_CAT_SHORT[c] || c}</option>`).join('');
   const stepOpts = `<option value="">${t('Step 없음','No Step')}</option>` + [1,2,3,4].map(n => `<option value="${n}">Step ${n}</option>`).join('');
@@ -17333,12 +17330,12 @@ async function renderTcsReadingUnified() {
       <div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:13px;opacity:.85">${t(`${tcsCurrentStudent.name} 학생 · ${readingLangName()}`, `${tcsCurrentStudent.name} · ${readingLangName()}`)}</div><div style="font-size:20px;font-weight:800">${readCount} / ${total}${t('권',' books')}</div></div>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:16px">${catCards}</div>
-    <div style="font-size:13px;font-weight:700;color:var(--adeep);margin:0 0 8px">📖 ${t(`${tcsCurrentStudent.name} 학생이 읽은 책 · 독후감`, `Books ${tcsCurrentStudent.name} has read · Reports`)}</div>
+    <div style="font-size:13px;font-weight:700;color:var(--adeep);margin:0 0 8px">${t(`${tcsCurrentStudent.name} 학생이 읽은 책 · 독후감`, `Books ${tcsCurrentStudent.name} has read · Reports`)}</div>
     <div style="margin-bottom:${notedRows?'14px':'22px'}">${readRows}</div>
-    ${notedRows ? `<div style="font-size:12.5px;font-weight:700;color:var(--ink2);margin:0 0 6px">✍️ ${t('진행 중 (메모만 작성, 최종 미제출)','In progress (notes only, not submitted)')}</div>
+    ${notedRows ? `<div style="font-size:12.5px;font-weight:700;color:var(--ink2);margin:0 0 6px">${t('진행 중 (메모만 작성, 최종 미제출)','In progress (notes only, not submitted)')}</div>
     <div style="margin-bottom:22px">${notedRows}</div>` : ''}
 
-    <div style="font-size:14px;font-weight:700;color:var(--adeep);margin:0 0 10px">📚 ${t('책 관리','Manage Books')} <span style="font-size:11px;font-weight:500;color:var(--ink3)">${t('(전 공동체 공통 목록)','(shared list for all communities)')}</span></div>
+    <div style="font-size:14px;font-weight:700;color:var(--adeep);margin:0 0 10px">${t('책 관리','Manage Books')} <span style="font-size:11px;font-weight:500;color:var(--ink3)">${t('(전 공동체 공통 목록)','(shared list for all communities)')}</span></div>
     <div class="adm-card" style="margin-bottom:22px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <select id="rb-lang" style="height:38px;padding:0 10px;border-radius:9px;border:1.5px solid var(--border);background:white;font:13px var(--font);cursor:pointer">${langOpts}</select>
@@ -17352,7 +17349,7 @@ async function renderTcsReadingUnified() {
       ${bookList || `<div style="font-size:13px;color:var(--ink3)">${t('아직 등록된 책이 없어요','No books registered yet')}</div>`}
     </div>
 
-    <div style="font-size:14px;font-weight:700;color:var(--adeep);margin:0 0 8px">🔥 ${t('많이 읽은 책 TOP 10','Most Read Books TOP 10')} <span style="font-size:11px;font-weight:500;color:var(--ink3)">${t('(전 공동체 합산)','(all communities combined)')}</span></div>
+    <div style="font-size:14px;font-weight:700;color:var(--adeep);margin:0 0 8px">${t('많이 읽은 책 TOP 10','Most Read Books TOP 10')} <span style="font-size:11px;font-weight:500;color:var(--ink3)">${t('(전 공동체 합산)','(all communities combined)')}</span></div>
     <div class="adm-card" style="margin-bottom:4px">${popularRows}</div>
   </div>`;
 }
@@ -17622,7 +17619,7 @@ function renderTcsField(field, value) {
         </div>
         <div style="display:flex;flex-direction:column;gap:7px">
           <input type="file" id="tcs-photo-file" accept="image/*" style="display:none" onchange="tcsPickPhoto(this)"/>
-          <button type="button" onclick="document.getElementById('tcs-photo-file').click()" style="height:36px;padding:0 15px;border-radius:9px;border:none;background:var(--accent);color:#fff;font:700 12.5px var(--font);cursor:pointer">📷 ${t(val?'사진 바꾸기':'사진 올리기', val?'Change photo':'Upload photo')}</button>
+          <button type="button" onclick="document.getElementById('tcs-photo-file').click()" style="height:36px;padding:0 15px;border-radius:9px;border:none;background:var(--accent);color:#fff;font:700 12.5px var(--font);cursor:pointer">${t(val?'사진 바꾸기':'사진 올리기', val?'Change photo':'Upload photo')}</button>
           ${val ? `<button type="button" onclick="tcsClearPhoto()" style="height:32px;padding:0 15px;border-radius:9px;border:1.5px solid var(--border);background:white;color:#c0392b;font:600 12px var(--font);cursor:pointer">${t('지우기','Remove')}</button>` : ''}
           <div style="font-size:11px;color:var(--ink3);line-height:1.6;max-width:230px;word-break:keep-all">${t('세로로 긴 사진이 좋아요. 가로:세로 3:4 로 잘라서 기록부 오른쪽 위 사진란에 들어갑니다.','A portrait photo works best. It is cropped to 3:4 and printed in the photo box at the top right of the record.')}</div>
         </div>
@@ -26751,8 +26748,8 @@ let memQ = '';
 let memHostId = 'school-main';
 
 const MEM_KINDS = [
-  { key: 'verse',     icon: '📖', ko: '성경 60구절', en: '60 Verses' },
-  { key: 'catechism', icon: '📜', ko: '소교리문답',  en: 'Catechism' },
+  { key: 'verse',     ko: '성경 60구절', en: '60 Verses' },
+  { key: 'catechism', ko: '소교리문답',  en: 'Catechism' },
 ];
 function memKindName(k) {
   const g = MEM_KINDS.find(x => x.key === (k || memKind)) || MEM_KINDS[0];
@@ -26967,11 +26964,11 @@ function memRender() {
       const n = memItems.filter(i => i.kind === g.key && memLangOf(i) === memLang).length;
       return `<button onclick="memSetKind('${g.key}')" style="flex:1;min-width:0;height:40px;border-radius:11px;cursor:pointer;
         border:1.5px solid ${on?'#1d3a5f':'var(--border)'};background:${on?'var(--asoft)':'var(--surface)'};
-        font:700 13px var(--font);color:${on?'var(--adeep)':'var(--ink2)'}">${g.icon} ${APP_LANG==='en'?g.en:g.ko} <span style="font-weight:600;font-size:11px;color:var(--ink3)">${n}</span></button>`;
+        font:700 13px var(--font);color:${on?'var(--adeep)':'var(--ink2)'}">${APP_LANG==='en'?g.en:g.ko} <span style="font-weight:600;font-size:11px;color:var(--ink3)">${n}</span></button>`;
     }).join('')}</div>`;
 
   const langTabs = memHasEn() ? `<div style="display:inline-flex;gap:2px;background:var(--s2);border-radius:10px;padding:3px;margin-bottom:12px">
-    ${[['ko','🇰🇷 한글','Korean'],['en','🇺🇸 영어','English']].map(([k,ko,en]) => {
+    ${[['ko','한글','Korean'],['en','영어','English']].map(([k,ko,en]) => {
       const on = memLang === k;
       const c = memCounts(memKind, k);
       const one = (memMode === 'me' || (memMode === 'class' && memStudent));
@@ -27016,7 +27013,7 @@ function memRender() {
         style="flex:1;min-width:0;height:38px;padding:0 13px;border-radius:11px;border:1.5px solid var(--border);background:var(--s2);font:14px var(--font);color:var(--ink);outline:none"/>
       <button onclick="memToggleHide()" style="flex-shrink:0;height:38px;padding:0 13px;border-radius:11px;cursor:pointer;
         border:1.5px solid ${memHide?'#1d3a5f':'var(--border)'};background:${memHide?'var(--asoft)':'var(--surface)'};
-        color:var(--ink2);font:700 12.5px var(--font)">${memHide ? t('👁 본문 보기','👁 Show') : t('🙈 가리고 외우기','🙈 Hide')}</button>
+        color:var(--ink2);font:700 12.5px var(--font)">${memHide ? t('본문 보기','Show') : t('가리고 외우기','Hide')}</button>
     </div>
     ${items.length ? memGrouped(items).map(g => `
         ${g.series ? `<div style="font:800 13.5px var(--font);color:var(--adeep);margin:18px 0 6px;padding-bottom:6px;border-bottom:2px solid var(--adeep)">${escHtml(g.series)}</div>` : ''}
@@ -27122,7 +27119,7 @@ function memManageHtml() {
   const list = memList();
   return `
     <div class="adm-card" style="margin-bottom:16px">
-      <div style="font-size:13.5px;font-weight:800;color:var(--adeep);margin-bottom:5px">📥 ${t('여러 줄 한꺼번에 넣기','Paste many at once')}</div>
+      <div style="font-size:13.5px;font-weight:800;color:var(--adeep);margin-bottom:5px">${t('여러 줄 한꺼번에 넣기','Paste many at once')}</div>
       <div style="font-size:11.5px;color:var(--ink3);line-height:1.75;margin-bottom:9px">
         ${t('한 줄에 하나씩. 칸은 <b>|</b> 로 나눕니다.<br><code>번호 | 제목 | 본문 | 답(소교리문답만)</code><br>예: <code>1 | 창세기 1:1 | 태초에 하나님이 천지를 창조하시니라</code>',
             'One per line, fields split by <b>|</b>.<br><code>no | title | body | answer</code>')}
@@ -29191,7 +29188,7 @@ async function renderApprovalHub() {
       <div style="flex:1"></div>
       <span style="font-size:11.5px;color:var(--ink3)">${t('승인하면 신청 기간의 출석부가 자동으로 채워집니다','On approval, the attendance sheet is filled in automatically for the requested period')}</span>
     </div>
-    ${list.length ? list.map(card).join('') : `<div style="padding:50px;text-align:center;color:var(--ink3);font-size:13px;background:var(--surface);border:1px solid var(--border);border-radius:12px">${approvalFilter==='pending'?t('대기 중인 신청이 없어요. 👍','No pending requests. 👍'):t('신청 내역이 없어요.','No requests.')}</div>`}
+    ${list.length ? list.map(card).join('') : `<div style="padding:50px;text-align:center;color:var(--ink3);font-size:13px;background:var(--surface);border:1px solid var(--border);border-radius:12px">${approvalFilter==='pending'?t('대기 중인 신청이 없어요.','No pending requests.'):t('신청 내역이 없어요.','No requests.')}</div>`}
   </div>`;
 }
 
@@ -30027,7 +30024,7 @@ async function loadTimetableAll() {
 
 function ttViewToggleHtml() {
   const t = (v,label) => `<button onclick="setTtView('${v}')" style="height:34px;padding:0 13px;border:none;border-radius:8px;font:600 12px var(--font);cursor:pointer;background:${ttView===v?'#1d3a5f':'transparent'};color:${ttView===v?'#fff':'var(--ink2)'}">${label}</button>`;
-  return `<div style="display:inline-flex;gap:2px;background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:3px">${t('edit', window.t('반별 편집','By Class'))}${t('teacher', window.t('교사별 보기','By Teacher'))}${t('log', window.t('\u{1F4D4} 주간 기록','\u{1F4D4} Weekly Log'))}</div>`;
+  return `<div style="display:inline-flex;gap:2px;background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:3px">${t('edit', window.t('반별 편집','By Class'))}${t('teacher', window.t('교사별 보기','By Teacher'))}${t('log', window.t('주간 기록','Weekly Log'))}</div>`;
 }
 
 async function renderTimetableHub() {
@@ -30079,7 +30076,7 @@ function renderTimetableTeacher() {
       ${ttViewToggleHtml()}
       <select onchange="changeTtTeacher(this.value)" style="height:34px;padding:0 10px;border:1px solid var(--border);border-radius:9px;font:600 13px var(--font);background:var(--surface);color:var(--ink)">${teacherOpts}</select>
       <div style="flex:1"></div>
-      <button onclick="printTimetable('teacher')" ${ttTeacher?'':'disabled'} style="height:34px;padding:0 16px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:9px;cursor:pointer;font:600 12px var(--font)">🖨 ${t('인쇄','Print')}</button>
+      <button onclick="printTimetable('teacher')" ${ttTeacher?'':'disabled'} style="height:34px;padding:0 16px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:9px;cursor:pointer;font:600 12px var(--font)">${t('인쇄','Print')}</button>
     </div>
     <div style="font-size:12px;color:var(--ink3);margin-bottom:10px">${t('선택한 교사의 주간 수업을','The selected teacher’s weekly classes, gathered from')} <b>${t('모든 반','all classes')}</b>${t('에서 모아 보여줍니다. (칸: 과목 · 반 · 교실)','. (Cell: subject · class · room)')}</div>
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;overflow-x:auto">
@@ -30154,7 +30151,7 @@ function renderTimetableGrid() {
       <select onchange="changeTtGroup(this.value)" style="${inputStyle};height:34px;max-width:200px">${groupOpts}</select>
       <select onchange="changeTtPeriods(this.value)" style="${inputStyle};height:34px;width:auto">${periodOpts}</select>
       <div style="flex:1"></div>
-      <button onclick="printTimetable('edit')" style="height:34px;padding:0 14px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:9px;cursor:pointer;font:600 12px var(--font)">🖨 ${t('인쇄','Print')}</button>
+      <button onclick="printTimetable('edit')" style="height:34px;padding:0 14px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:9px;cursor:pointer;font:600 12px var(--font)">${t('인쇄','Print')}</button>
       <button onclick="saveTimetable()" style="height:34px;padding:0 18px;border:none;background:#1d3a5f;color:#fff;border-radius:9px;cursor:pointer;font:700 13px var(--font)">${t('저장','Save')}</button>
     </div>
     <div style="font-size:12px;color:var(--ink3);margin-bottom:10px">${t('반을 골라 주간 시간표를 입력하세요.','Pick a class and enter its weekly timetable.')} <b>${t('공통(전체)','Common (All)')}</b>${t('은 모든 반에 공통인 시간표입니다. 칸마다 과목·교사·교실을 적고','is the timetable shared by all classes. In each cell, enter subject · teacher · room, then')} <b>${t('저장','Save')}</b>${t('하세요.','.')}</div>
@@ -30267,7 +30264,7 @@ function renderWeeklyLog() {
       <button onclick="wlThisWeek()" style="height:34px;${inputStyle};cursor:pointer;font-weight:600">${t('이번 주','This week')}</button>
       <select onchange="changeTtGroup(this.value)" style="height:34px;max-width:200px;${inputStyle}">${groupOpts}</select>
       <div style="flex:1"></div>
-      <button onclick="printWeeklyLog()" style="height:34px;${inputStyle};cursor:pointer;color:var(--ink2)">&#128424; ${t('인쇄','Print')}</button>
+      <button onclick="printWeeklyLog()" style="height:34px;${inputStyle};cursor:pointer;color:var(--ink2)">${t('인쇄','Print')}</button>
       ${can ? `<button id="wl-save" onclick="saveWeeklyLog()" style="height:34px;padding:0 18px;border:none;background:#1d3a5f;color:#fff;border-radius:9px;cursor:pointer;font:700 13px var(--font)">${t('저장','Save')}</button>` : ''}
     </div>
     <div style="font-size:12px;color:var(--ink3);margin-bottom:10px">${can
@@ -37266,12 +37263,12 @@ async function renderS360Detail() {
   const allowReq = d.allowReq || [];
   const allowReqCard = allowReq.length ? `
     <div style="background:#fff8e1;border:1px solid #f0d98c;border-radius:14px;padding:16px 18px;margin-bottom:14px">
-      <div style="font-size:14px;font-weight:700;color:#8a6d00;margin-bottom:4px">${t('🐷 용돈 삭제 요청','🐷 Allowance deletion requests')} (${allowReq.length})</div>
+      <div style="font-size:14px;font-weight:700;color:#8a6d00;margin-bottom:4px">${t('용돈 삭제 요청','Allowance deletion requests')} (${allowReq.length})</div>
       <div style="font-size:11.5px;color:#8a6d00;margin-bottom:6px">${t('학생이 삭제를 요청한 용돈 기록이에요. 승인하면 완전히 삭제됩니다.','Allowance entries the student asked to delete. Approving removes them permanently.')}</div>
       ${allowReq.map(e=>`
         <div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #f0e0a8">
           <div style="flex:1;min-width:0">
-            <div style="font-size:13px;font-weight:600;color:var(--ink)">${e.type==='income'?'➕':'➖'} ${escHtml(e.category||'기타')}${e.memo?` · ${escHtml(e.memo)}`:''} <span style="color:${e.type==='income'?'#2a7a5a':'#c0392b'};font-weight:700">${e.type==='income'?'+':'-'}${allowMoney(e.amount, e.currency||'원')}</span></div>
+            <div style="font-size:13px;font-weight:600;color:var(--ink)">${escHtml(e.category||'기타')}${e.memo?` · ${escHtml(e.memo)}`:''} <span style="color:${e.type==='income'?'#2a7a5a':'#c0392b'};font-weight:700">${e.type==='income'?'+':'-'}${allowMoney(e.amount, e.currency||'원')}</span></div>
             <div style="font-size:11px;color:var(--ink3)">${e.date||''}</div>
           </div>
           <button onclick="approveAllowDelete('${e.id}')" style="height:28px;padding:0 12px;border:none;background:#c0392b;color:#fff;border-radius:8px;cursor:pointer;font:700 11px var(--font)">${t('삭제 승인','Approve delete')}</button>
@@ -39250,10 +39247,10 @@ function parPaint() {
       </div>
       <div style="flex:1;min-width:120px;font-size:12px">
         ${kids
-          ? `<span style="color:#8a4a22;background:#FDF1E7;border:1px solid #F0D5BE;border-radius:8px;padding:3px 9px">👨‍👩‍👧 ${escHtml(kids)}</span>`
+          ? `<span style="color:#8a4a22;background:#FDF1E7;border:1px solid #F0D5BE;border-radius:8px;padding:3px 9px">${escHtml(kids)}</span>`
           : `<span style="color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:3px 9px">${t('아직 아이와 연결 안 됨','Not linked to a child yet')}</span>`}
       </div>
-      ${canDmMember(m) ? `<button onclick="openDMwith('${escJs(m.id)}')" style="${ghost};flex-shrink:0">💬 ${t('1:1','Chat')}</button>` : ''}
+      ${canDmMember(m) ? `<button onclick="openDMwith('${escJs(m.id)}')" style="${ghost};flex-shrink:0">${t('1:1','Chat')}</button>` : ''}
     </div>`;
   };
 
@@ -39268,8 +39265,8 @@ function parPaint() {
         ${Object.keys(parChecked).length ? `<button onclick="parClearChecks()" style="${ghost};height:34px">${t('표시 지우기','Clear marks')}</button>` : ''}
       </div>
       <div style="font-size:12px;color:var(--ink3);margin-top:10px;line-height:1.8">
-        👨‍👩‍👧 ${t('학부모','Parents')} <b>${rows.length}</b>${t('명','')}
-        ${unlinked ? ` · ⚠️ ${t('아이와 연결 안 된 분','Not linked')} <b>${unlinked}</b>${t('명','')}` : ''}
+        ${t('학부모','Parents')} <b>${rows.length}</b>${t('명','')}
+        ${unlinked ? ` · ${t('아이와 연결 안 된 분','Not linked')} <b>${unlinked}</b>${t('명','')}` : ''}
         ${Object.keys(parChecked).length ? ` · ✔ ${t('내 표시','My marks')} <b>${Object.keys(parChecked).length}</b>` : ''}
         <br><span style="font-size:11px">${t('✔ 표시는 <b>내 기기에만</b> 남습니다. 다른 분께는 보이지 않아요. · 아이 연결은 <b>관리자</b>가 합니다.',
                                             '✔ marks are stored <b>on your device only</b> and are not shared. · Linking a child is done by an admin.')}</span>
@@ -39385,10 +39382,10 @@ function rvPaint() {
   const silent = (schoolStudents || []).filter(s => !wrote.has(s.id));
 
   const sel = 'height:34px;padding:0 10px;border:1.5px solid var(--border);border-radius:9px;font:600 12.5px var(--font);color:var(--ink);background:var(--surface);cursor:pointer';
-  const tabBtn = (k, icon, ko, en) => `
+  const tabBtn = (k, ko, en) => `
     <button onclick="rvSetKind('${k}')" style="height:34px;padding:0 14px;border:1.5px solid ${rvKind===k?'var(--accent)':'var(--border)'};
       background:${rvKind===k?'var(--accent)':'var(--surface)'};color:${rvKind===k?'#fff':'var(--ink2)'};
-      border-radius:9px;cursor:pointer;font:700 12.5px var(--font)">${icon} ${t(ko,en)}</button>`;
+      border-radius:9px;cursor:pointer;font:700 12.5px var(--font)">${t(ko,en)}</button>`;
 
   const cards = rows.map(r => {
     const open = !!rvOpen[r.id];
@@ -39419,8 +39416,8 @@ function rvPaint() {
   main.innerHTML = `<div class="spage">
     <div class="adm-card" style="margin-bottom:14px">
       <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-        ${tabBtn('activity','✍️','활동후기','Reviews')}
-        ${tabBtn('book','📖','독후감','Book reports')}
+        ${tabBtn('activity','활동후기','Reviews')}
+        ${tabBtn('book','독후감','Book reports')}
       </div>
       <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">
         <select style="${sel}" onchange="rvSetMonth(this.value)">
@@ -39438,13 +39435,13 @@ function rvPaint() {
         <button onclick="rvOpenAll(false)" style="height:34px;padding:0 12px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:9px;cursor:pointer;font:700 12px var(--font)">${t('모두 접기','Collapse all')}</button>
       </div>
       <div style="font-size:12px;color:var(--ink3);margin-top:10px;line-height:1.8">
-        📄 ${t('글','Entries')} <b>${rows.length}</b>${t('편','')} ·
-        🙋 ${t('쓴 사람','Writers')} <b>${wrote.size}</b>${t('명','')}
-        ${silent.length ? ` · 💤 ${t('아직 안 쓴 학생','Not yet')} <b>${silent.length}</b>${t('명','')}` : ''}
+        ${t('글','Entries')} <b>${rows.length}</b>${t('편','')} ·
+        ${t('쓴 사람','Writers')} <b>${wrote.size}</b>${t('명','')}
+        ${silent.length ? ` · ${t('아직 안 쓴 학생','Not yet')} <b>${silent.length}</b>${t('명','')}` : ''}
         <br><span style="font-size:11px">${t('담임 선생님은 자기 반 학생만, 관리자·행정담당자는 공동체 전체가 보입니다.','Homeroom teachers see their own class; admins and officers see the whole community.')}</span>
       </div>
       ${silent.length ? `<div style="font-size:11.5px;color:var(--ink3);margin-top:7px;line-height:1.8;border-top:1px dashed var(--border);padding-top:7px">
-        💤 ${escHtml(silent.slice(0, 30).map(s => s.name || '').filter(Boolean).join(' · '))}${silent.length > 30 ? ' …' : ''}
+        ${escHtml(silent.slice(0, 30).map(s => s.name || '').filter(Boolean).join(' · '))}${silent.length > 30 ? ' …' : ''}
       </div>` : ''}
     </div>
     ${rows.length ? cards : `<div style="padding:46px;text-align:center;color:var(--ink3);font-size:13px">${
@@ -41305,17 +41302,17 @@ const DAILY_CAUSE = [
   { v:'none',     ko:'어려움 없음',     en:'No trouble',   c:'#2a7a5a' },
 ];
 const DAILY_AREAS = [
-  { k:'school_note',   icon:'🏫', ko:'학교',       en:'School',
+  { k:'school_note',   ko:'학교',       en:'School',
     ph:t('학교에서 받은 과제·시험·제출기한 (예: 과학 프로젝트 월요일 마감)','Homework, tests, due dates from school') },
-  { k:'academic_note', icon:'📘', ko:'과제 수행',  en:'Academic',
+  { k:'academic_note', ko:'과제 수행',  en:'Academic',
     ph:t('혼자 한 것과 도움받은 것 (예: 15문제 중 12문제를 혼자 풀었음)','What they did alone vs. with help') },
-  { k:'self_note',     icon:'⏱', ko:'자기관리',   en:'Self-management',
+  { k:'self_note',     ko:'자기관리',   en:'Self-management',
     ph:t('스스로 시작했나 · 시간 관리 (예: 계획표를 쓴 뒤 스스로 시작함)','Did they start on their own? Time management') },
   //  기숙생이라 하루 전체가 우리 손 안에 있습니다. 학부모가 볼 수 없는
   //  자리라, 여기 적히는 것이 학부모에게는 가장 귀한 소식이 됩니다.
-  { k:'life_note',     icon:'🤝', ko:'생활·인격',  en:'Life & Character',
+  { k:'life_note',     ko:'생활·인격',  en:'Life & Character',
     ph:t('기숙사 생활 · 책임감 · 도움 요청하는 태도 (예: 모르는 지시문을 먼저 물어봄, 방 정리를 스스로 함)','Dorm life, responsibility, asking for help') },
-  { k:'growth_note',   icon:'🌱', ko:'오늘의 성장', en:'Growth',
+  { k:'growth_note',   ko:'오늘의 성장', en:'Growth',
     ph:t('어제보다 나아진 점 / 다음에 확인할 것','What improved, and what to check next time') },
 ];
 function dailyPick(list, v) { return list.find(x => x.v === v) || null; }
@@ -41389,7 +41386,7 @@ function renderDaily() {
 
   const areaInputs = DAILY_AREAS.map(a => `
     <div style="margin-bottom:9px">
-      <div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:4px">${a.icon} ${escHtml(t(a.ko, a.en))}</div>
+      <div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:4px">${escHtml(t(a.ko, a.en))}</div>
       <textarea id="dl-${a.k}" placeholder="${escAttr(a.ph)}" style="width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;font:400 13.5px var(--font);color:var(--ink);line-height:1.7;resize:vertical;background:var(--surface)"></textarea>
     </div>`).join('');
 
@@ -41401,7 +41398,7 @@ function renderDaily() {
     ].filter(x => x && x.o);
     const notes = DAILY_AREAS.filter(a => (e[a.k] || '').trim()).map(a => `
       <div style="margin-top:7px">
-        <div style="font:700 11px var(--font);color:var(--ink3)">${a.icon} ${escHtml(t(a.ko, a.en))}</div>
+        <div style="font:700 11px var(--font);color:var(--ink3)">${escHtml(t(a.ko, a.en))}</div>
         <div style="font:400 13px var(--font);color:var(--ink2);line-height:1.7;white-space:pre-wrap">${escHtml(e[a.k])}</div>
       </div>`).join('');
     return `<div style="border:1px solid var(--border);border-radius:12px;padding:13px 15px;margin-bottom:10px;background:var(--surface)">
@@ -41418,7 +41415,7 @@ function renderDaily() {
 
   main.innerHTML = `<div class="spage">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
-      <button onclick="setSchoolSubMode('feedback')" style="height:34px;padding:0 13px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:9px;cursor:pointer;font:700 12px var(--font)">📬 ${t('주간 피드백 →','Weekly feedback →')}</button>
+      <button onclick="setSchoolSubMode('feedback')" style="height:34px;padding:0 13px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:9px;cursor:pointer;font:700 12px var(--font)">${t('주간 피드백 →','Weekly feedback →')}</button>
     </div>
     <div style="font:500 12px var(--font);color:var(--ink3);line-height:1.8;margin-bottom:14px;word-break:keep-all">
       ${t('매일 <b>2~3분</b>이면 됩니다. 글은 안 써도 괜찮아요 — 아래 고르기만 해도 추세가 쌓입니다.','<b>2–3 minutes</b> a day. You need not write — the quick picks alone build a trend.')}<br>
@@ -41431,10 +41428,10 @@ function renderDaily() {
         <span style="font:700 12.5px var(--font);color:var(--ink2)">${t('오늘 기록','Today')}</span>
       </div>
       <div style="display:grid;gap:9px;margin-bottom:11px">
-        <div><div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:5px">📝 ${t('숙제','Homework')}</div>${dailyChipRow('dl-hw', DAILY_HW, '')}</div>
-        <div><div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:5px">🙋 ${t('혼자 해냈나','Did it alone?')}</div>${dailyChipRow('dl-ind', DAILY_IND, '')}</div>
+        <div><div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:5px">${t('숙제','Homework')}</div>${dailyChipRow('dl-hw', DAILY_HW, '')}</div>
+        <div><div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:5px">${t('혼자 해냈나','Did it alone?')}</div>${dailyChipRow('dl-ind', DAILY_IND, '')}</div>
         <div>
-          <div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:5px">🔍 ${t('막힌 곳','What blocked them')}</div>
+          <div style="font:700 12px var(--font);color:var(--ink2);margin-bottom:5px">${t('막힌 곳','What blocked them')}</div>
           <div style="font:500 11px var(--font);color:var(--ink3);margin-bottom:5px;word-break:keep-all">${t('수학을 틀려도 까닭이 다릅니다 — 개념인지, 영어로 된 문제를 못 읽은 것인지. 이걸 가려야 맞는 걸 가르칩니다.','A wrong answer has different causes — the concept, or not being able to read the English. This is what tells you what to teach.')}</div>
           ${dailyChipRow('dl-cause', DAILY_CAUSE, '')}
         </div>
@@ -41471,7 +41468,7 @@ async function addDailyLog() {
     return;
   }
   dailyDate = row.date;
-  showUploadToast(t('✅ 기록했어요','✅ Saved'));
+  showUploadToast(t('기록했어요','Saved'));
   await renderDailyHub();
 }
 
@@ -41496,18 +41493,18 @@ async function deleteDailyLog(id) {
 //     선생님이 솔직하게 쓰고, 학부모도 걱정을 편히 적을 수 있게요.
 // ══════════════════════════════════════════════════════════════════
 const FB_SECTIONS = [
-  { k:'summary',    icon:'👀', ko:'이번 주 한눈에', en:'This week at a glance',
+  { k:'summary',    ko:'이번 주 한눈에', en:'This week at a glance',
     ph:t('이번 주에 무엇을 했는지 두세 줄로','Two or three lines on what happened this week') },
-  { k:'grew',       icon:'🌱', ko:'자란 것',        en:'What grew',
+  { k:'grew',       ko:'자란 것',        en:'What grew',
     ph:t('점수가 아니라 무엇이 달라졌는지 (예: 전에는 지시문을 안 물어봤는데 이번 주엔 먼저 물어봤어요)','Not a score — what changed') },
-  { k:'working_on', icon:'🔍', ko:'아직 도울 것',   en:'Still working on',
+  { k:'working_on', ko:'아직 도울 것',   en:'Still working on',
     ph:t('솔직하게. 숨기면 나중에 더 곤란해집니다','Be honest — hiding it hurts later') },
-  { k:'plan',       icon:'📋', ko:'우리가 할 것',   en:'What we will do',
+  { k:'plan',       ko:'우리가 할 것',   en:'What we will do',
     ph:t('다음 주에 학원이 무엇을 할지','What we will do next week') },
   //  ⚠️ 기숙생입니다. 집에 가지 않으니 '집에서 도와주세요' 는 틀린 말이
   //     됩니다. 학부모가 할 수 있는 것은 통화할 때 하는 말입니다.
   //     그래서 칭찬할 거리를 짚어 드리는 것이 더 중요합니다.
-  { k:'home',       icon:'📞', ko:'통화하실 때',    en:'When you call',
+  { k:'home',       ko:'통화하실 때',    en:'When you call',
     ph:t('통화하실 때 칭찬해 주실 거리 한 가지 (떨어져 계시니 이게 제일 큽니다)','One thing to praise when you next call') },
 ];
 
@@ -41579,7 +41576,7 @@ function renderFeedback() {
 
   const editor = FB_SECTIONS.map(s => `
     <div style="margin-bottom:11px">
-      <div style="font:700 12.5px var(--font);color:var(--ink2);margin-bottom:4px">${s.icon} ${escHtml(t(s.ko, s.en))}</div>
+      <div style="font:700 12.5px var(--font);color:var(--ink2);margin-bottom:4px">${escHtml(t(s.ko, s.en))}</div>
       <textarea id="fb-${s.k}" placeholder="${escAttr(s.ph)}" style="width:100%;min-height:58px;padding:10px 11px;border:1px solid var(--border);border-radius:9px;font:400 13.5px var(--font);color:var(--ink);line-height:1.75;resize:vertical;background:var(--surface)">${escTa((fbCur && fbCur[s.k]) || '')}</textarea>
     </div>`).join('');
 
@@ -41589,7 +41586,7 @@ function renderFeedback() {
       <span style="font:700 10.5px var(--font);color:#fff;background:${f.status === 'sent' ? '#2a7a5a' : '#b8860b'};padding:2px 8px;border-radius:6px">${f.status === 'sent' ? t('보냄','Sent') : t('초안','Draft')}</span>
       <span style="font:500 11px var(--font);color:var(--ink3);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml((f.summary || '').slice(0, 50))}</span>
       <button onclick="changeFbWeek('${escJs(f.week_start)}')" style="height:26px;padding:0 9px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:7px;cursor:pointer;font:700 11px var(--font)">${t('열기','Open')}</button>
-      <button onclick="openFeedbackView('${escJs(f.id)}')" style="height:26px;padding:0 9px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:7px;cursor:pointer;font:700 11px var(--font)">👁 ${t('학부모 화면','Parent view')}</button>
+      <button onclick="openFeedbackView('${escJs(f.id)}')" style="height:26px;padding:0 9px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:7px;cursor:pointer;font:700 11px var(--font)">${t('학부모 화면','Parent view')}</button>
     </div>`).join('') : `<div style="font:500 12.5px var(--font);color:var(--ink3);padding:16px 0;text-align:center">${t('아직 보낸 피드백이 없어요','No feedback yet')}</div>`;
 
   main.innerHTML = `<div class="spage">
@@ -41598,7 +41595,7 @@ function renderFeedback() {
       <input type="date" value="${escAttr(fbWeek)}" onchange="changeFbWeek(this.value)" style="${inp}"/>
       <button onclick="fbShiftWeek(1)" style="${inp};cursor:pointer;border:1.5px solid var(--border)">›</button>
       <span style="font:700 12.5px var(--font);color:var(--adeep)">${escHtml(fbWeekLabel(fbWeek))}</span>
-      <button onclick="setSchoolSubMode('daily')" style="height:34px;padding:0 13px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:9px;cursor:pointer;font:700 12px var(--font)">← 📋 ${t('일일기록','Daily log')}</button>
+      <button onclick="setSchoolSubMode('daily')" style="height:34px;padding:0 13px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:9px;cursor:pointer;font:700 12px var(--font)">← ${t('일일기록','Daily log')}</button>
     </div>
 
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:16px">
@@ -41615,17 +41612,17 @@ function renderFeedback() {
       </div>
       ${editor}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-        <button onclick="saveFeedback(false)" style="height:40px;padding:0 18px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:10px;cursor:pointer;font:700 13px var(--font)">💾 ${t('초안 저장','Save draft')}</button>
+        <button onclick="saveFeedback(false)" style="height:40px;padding:0 18px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:10px;cursor:pointer;font:700 13px var(--font)">${t('초안 저장','Save draft')}</button>
         ${sent
-          ? `<button onclick="saveFeedback(true)" style="height:40px;padding:0 18px;border:none;background:#2a7a5a;color:#fff;border-radius:10px;cursor:pointer;font:700 13px var(--font)">✅ ${t('고친 내용 저장','Save changes')}</button>`
-          : `<button onclick="saveFeedback(true)" style="height:40px;padding:0 20px;border:none;background:#1d3a5f;color:#fff;border-radius:10px;cursor:pointer;font:700 13px var(--font)">📬 ${t('학부모에게 보내기','Send to parents')}</button>`}
-        ${fbCur ? `<button onclick="openFeedbackView('${escJs(fbCur.id)}')" style="height:40px;padding:0 16px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:10px;cursor:pointer;font:700 13px var(--font)">👁 ${t('학부모 화면으로 보기','Parent view')}</button>` : ''}
-        ${sent ? `<button onclick="shareFeedback('${escJs(fbCur.id)}')" style="height:40px;padding:0 16px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:10px;cursor:pointer;font:700 13px var(--font)">🔗 ${t('링크 보내기','Send link')}</button>` : ''}
+          ? `<button onclick="saveFeedback(true)" style="height:40px;padding:0 18px;border:none;background:#2a7a5a;color:#fff;border-radius:10px;cursor:pointer;font:700 13px var(--font)">${t('고친 내용 저장','Save changes')}</button>`
+          : `<button onclick="saveFeedback(true)" style="height:40px;padding:0 20px;border:none;background:#1d3a5f;color:#fff;border-radius:10px;cursor:pointer;font:700 13px var(--font)">${t('학부모에게 보내기','Send to parents')}</button>`}
+        ${fbCur ? `<button onclick="openFeedbackView('${escJs(fbCur.id)}')" style="height:40px;padding:0 16px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:10px;cursor:pointer;font:700 13px var(--font)">${t('학부모 화면으로 보기','Parent view')}</button>` : ''}
+        ${sent ? `<button onclick="shareFeedback('${escJs(fbCur.id)}')" style="height:40px;padding:0 16px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:10px;cursor:pointer;font:700 13px var(--font)">${t('링크 보내기','Send link')}</button>` : ''}
       </div>
     </div>
 
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px">
-      <div style="font:800 13.5px var(--font);color:var(--ink2);margin-bottom:8px">🗓 ${escHtml(stu.name || '')} ${t('지난 피드백','Past feedback')}</div>
+      <div style="font:800 13.5px var(--font);color:var(--ink2);margin-bottom:8px">${escHtml(stu.name || '')} ${t('지난 피드백','Past feedback')}</div>
       ${history}
     </div>
   </div>`;
@@ -41867,7 +41864,7 @@ function renderFeedbackView() {
   const body = FB_SECTIONS.filter(s => (f[s.k] || '').trim()).map(s => `
     <div style="margin-bottom:18px">
       <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px">
-        <span style="font-size:15px">${s.icon}</span>
+        
         <span style="font:800 13px var(--font);color:var(--adeep);letter-spacing:.02em">${escHtml(t(s.ko, s.en))}</span>
       </div>
       <div style="font:400 14.5px var(--font);color:var(--ink);line-height:1.85;white-space:pre-wrap;padding-left:22px;word-break:keep-all">${escHtml(f[s.k])}</div>

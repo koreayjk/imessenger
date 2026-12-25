@@ -234,6 +234,88 @@ function hue(hex) {
   await pg.evaluate(() => { try { APP_LANG = 'ko'; applyI18n(); } catch (e) {} });
 
   // ───────────────────────────────────────────────────────────
+  // 학사관리 **안쪽 폼** — 탭을 다 열어 보고 잽니다
+  //
+  //  ⚠️ 여기서 크게 데었습니다. 「학사관리 이모지 38 → 0」 이라고
+  //     말씀드렸는데, 그건 **탭 하나(학생)만 열어 놓고** 잰 것이었습니다.
+  //     일일기록·주간 피드백·생활기록부 안쪽 폼은 그때 안 그려져 있어서
+  //     한 개도 못 봤고, 선교사님 화면에는 그대로 남아 있었습니다.
+  //     그래서 이 시험은 **탭 11개 + 생활기록부 칸 14개를 다 열어** 봅니다.
+  //
+  //  ※ ✕ · ✔ · › 같은 글자 기호는 이모지가 아닙니다 (닫기·표시·화살표).
+  //     그림으로 뜨는 것(Emoji_Presentation)과 VS16 붙은 것만 셉니다.
+  //  ※ 탭을 옮길 때 school-main 을 비웁니다. 안 비우면 앞 탭이 남아
+  //     있어서 '그려지지도 않은 탭' 이 깨끗한 것처럼 보입니다.
+  // ───────────────────────────────────────────────────────────
+  const 학사탭 = ['student', 'record', 'reading', 'memory', 'daily', 'feedback',
+                  'review', 'parents', 'timetable', 'attendance', 'leave'];
+  await pg.evaluate(() => { try { setMode('school'); } catch (e) {} });
+  await pg.waitForTimeout(700);
+
+  const 학사 = await pg.evaluate(async (탭들) => {
+    const EMO = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[\u{1F000}-\u{1FAFF}]/gu;
+    const 재기 = () => {
+      const host = document.getElementById('school-main');
+      if (!host) return ['school-main 이 없다'];
+      const out = [];
+      host.querySelectorAll('*').forEach((el) => {
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height) return;
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
+        if (own.match(EMO)) out.push(own.replace(/\s+/g, ' ').trim().slice(0, 26));
+        //  아이콘을 뗀 자리에 undefined 가 찍히지 않는지도 같이 봅니다.
+        if (/undefined/.test(own)) out.push('undefined ← ' + own.replace(/\s+/g, ' ').trim().slice(0, 26));
+      });
+      return out;
+    };
+    //  ⚠️ '그려졌나' 를 school-main 안의 칸 수로 세었다가 또 데었습니다.
+    //     일부러 renderDailyHub 를 던지게 해 봤더니 **그래도 통과**했습니다 —
+    //     왼쪽 학생 명단이 든 **껍데기**는 이미 그려져 있어서입니다.
+    //     그려야 할 것은 **오른쪽 내용 칸**이니 거기를 잽니다.
+    const 내용칸 = () => document.getElementById('s360-detail') || document.getElementById('school-main');
+    const 찼나 = () => {
+      const c = 내용칸();
+      return !!c && (c.textContent || '').trim().length >= 20;
+    };
+    const 열기 = async (탭) => {
+      const h = document.getElementById('school-main');
+      if (h) h.innerHTML = '';
+      try { setSchoolSubMode(탭); } catch (e) { return ['탭 오류 ' + 탭]; }
+      await new Promise((r) => setTimeout(r, 650));
+      const 첫애 = document.querySelector('#school-main [onclick*="openS360"]');
+      if (첫애) { 첫애.click(); await new Promise((r) => setTimeout(r, 750)); }
+      return null;
+    };
+    const 샌것 = {}, 빈탭 = []; let 그린탭 = 0, 그린칸 = 0;
+    for (const 탭 of 탭들) {
+      const e = await 열기(탭);
+      if (e) { 샌것[탭] = e; 빈탭.push(탭); continue; }
+      if (찼나()) 그린탭++; else 빈탭.push(탭);
+      const h = 재기();
+      if (h.length) 샌것[탭] = [...new Set(h)];
+    }
+    //  생활기록부 14칸 — 눌러야 나오는 안쪽 폼입니다.
+    await 열기('record');
+    for (const s of (typeof TCS_SECTIONS !== 'undefined' ? TCS_SECTIONS : [])) {
+      try { openTcsSection(s.id); } catch (e) { 샌것['생기부/' + s.id] = ['오류']; continue; }
+      await new Promise((r) => setTimeout(r, 500));
+      if (찼나()) 그린칸++; else 빈탭.push('생기부/' + s.id);
+      const h = 재기();
+      if (h.length) 샌것['생기부/' + s.id] = [...new Set(h)];
+    }
+    return { 샌것, 빈탭, 그린탭, 그린칸, 칸수: (typeof TCS_SECTIONS !== 'undefined' ? TCS_SECTIONS.length : 0) };
+  }, 학사탭);
+
+  //  ⚠️ '아무것도 안 그려져서 깨끗하다' 를 통과로 세지 않기 위한 빗장입니다.
+  ok(학사.그린탭 === 학사탭.length, `학사 탭 ${학사탭.length}개가 모두 그려진다`,
+     `${학사.그린탭}/${학사탭.length} · 빈 곳: ${학사.빈탭.join(' ')}`);
+  ok(학사.칸수 === 14 && 학사.그린칸 === 14, '생활기록부 14칸이 모두 그려진다',
+     `${학사.그린칸}/${학사.칸수} · 빈 곳: ${학사.빈탭.join(' ')}`);
+  const 샌곳 = Object.keys(학사.샌것);
+  ok(샌곳.length === 0, '학사관리 모든 탭·생기부 안쪽 폼에 이모지가 없다',
+     샌곳.slice(0, 4).map((k) => k + ': ' + 학사.샌것[k].slice(0, 2).join(' ')).join(' | '));
+
+  // ───────────────────────────────────────────────────────────
   // 로그인·회원가입 화면 — 앱을 켜면 모두가 **처음 보는** 곳
   //
   //  ⚠️ 시험 밑판은 들어가자마자 auth-screen 을 숨깁니다. 그냥 재면
