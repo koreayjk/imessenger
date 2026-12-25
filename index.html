@@ -15090,7 +15090,7 @@ function renderTcsSectionList() {
   const gradeLabel = gradeStr ? ` (${gradeStr})` : '';
 
   main.innerHTML = `
-    <div style="max-width:700px">
+    <div>
       <div style="background:linear-gradient(135deg,#1d3a5f,#2a5298);border-radius:18px;padding:20px 24px;margin-bottom:16px;display:flex;align-items:center;gap:16px">
         <div style="width:52px;height:52px;border-radius:14px;${tcsCurrentStudent.photo_url?avFill(tcsCurrentStudent):'background:rgba(255,255,255,.2)'};display:flex;align-items:center;justify-content:center;color:white;font-size:20px;font-weight:700;flex-shrink:0">${avInner(tcsCurrentStudent)}</div>
         <div style="flex:1">
@@ -17327,7 +17327,7 @@ async function renderTcsReadingUnified() {
   const popular = [...langBooks].sort((a, b) => (byBook[b.id] || 0) - (byBook[a.id] || 0)).slice(0, 10);
   const popularRows = popular.length ? popular.map(b => `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border)"><div style="flex:1;font-size:13px;color:var(--ink)">${b.title} <span style="font-size:11px;color:var(--ink3)">${READING_CAT_SHORT[b.category] || b.category}</span></div><div style="font-size:12px;font-weight:600;color:#1d4ed8">${byBook[b.id] || 0}${t('명',' students')}</div></div>`).join('') : `<div style="font-size:13px;color:var(--ink3);padding:12px 0">${t('데이터 없음','No data')}</div>`;
 
-  main.innerHTML = `<div style="max-width:720px">
+  main.innerHTML = `<div>
     ${readingLangTabs()}
     <div style="background:linear-gradient(135deg,#1d3a5f,#2a5298);border-radius:14px;padding:14px 18px;margin-bottom:12px;color:white">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:13px;opacity:.85">${t(`${tcsCurrentStudent.name} 학생 · ${readingLangName()}`, `${tcsCurrentStudent.name} · ${readingLangName()}`)}</div><div style="font-size:20px;font-weight:800">${readCount} / ${total}${t('권',' books')}</div></div>
@@ -26706,11 +26706,9 @@ function renderSchoolMain() {
     return renderMemoryHub();
   }
   // 👤 학생 · 🗂 생활기록부 · 📖 트리플스쿨 · 📜 성구암송 — 왼쪽 사람 목록을 함께 쓴다
-  if (['student','record','reading','memory'].includes(schoolSubMode)) return renderStudent360();
-  if (schoolSubMode === 'daily')      return renderDailyHub();
+  if (['student','record','reading','memory','daily','feedback'].includes(schoolSubMode)) return renderStudent360();
   if (schoolSubMode === 'review')     return renderReviewHub();
   if (schoolSubMode === 'parents')    return renderParentsHub();
-  if (schoolSubMode === 'feedback')   return renderFeedbackHub();
   if (schoolSubMode === 'attendance') return renderAttendanceHub();
   if (schoolSubMode === 'leave')      return renderApprovalHub();
   if (schoolSubMode === 'timetable')  return renderTimetableHub();
@@ -37137,6 +37135,16 @@ async function loadStudent360(id) {
   return { att:a.data||[], bills:b.data||[], counseling:c.data||[], health:h.data||[], tcs:t.data||[], allowAll, allowReq, observation:(ob&&ob.data)||[], timetable:(tt&&tt.data)||[], deposits:(dp&&dp.data)||[], month };
 }
 
+//  ✦ 학사 탭이 그릴 자리.
+//   왼쪽 사람 목록을 쓰는 탭이면 목록 오른쪽 칸(#s360-detail)에,
+//   아니면 화면 전체(#school-main)에 그립니다.
+//   ⚠️ 탭마다 제 자리를 직접 찾아 쓰다 보니 짜임이 셋으로 갈렸습니다 —
+//      목록이 있는 것, 없는 것, 그리고 **목록도 없으면서 목록 자리만큼
+//      들여써서 오른쪽에 286px 빈칸이 남는 것**. 한 곳에서 정합니다.
+function schoolHost() {
+  return document.getElementById('s360-detail') || document.getElementById('school-main');
+}
+
 async function renderStudent360() {
   const main = document.getElementById('school-main');
   if (!schoolStudents.length) { main.innerHTML = '<div style="padding:50px;text-align:center;color:var(--ink3);font-size:13px">'+t('등록된 학생이 없어요. 관리자에서 학생을 먼저 승인해주세요.','No students registered yet. Approve students in the admin area first.')+'</div>'; return; }
@@ -37157,6 +37165,11 @@ async function renderS360Right() {
   const detail = document.getElementById('s360-detail'); if (!detail) return;
   const kind = schoolSubMode;
   if (kind === 'student') return renderS360Detail();
+  //  ✍️ 일일기록·주간 피드백도 '한 학생을 골라 보는' 탭이라 같은 틀을 씁니다.
+  //     왼쪽 목록에서 고른 학생을 그대로 따라갑니다 — 탭마다 따로 있던
+  //     학생 고르기 칸이 필요 없어졌습니다.
+  if (kind === 'daily')    { dailyStudentId = s360Id; return renderDailyHub(); }
+  if (kind === 'feedback') { fbStudentId    = s360Id; return renderFeedbackHub(); }
   const s = schoolStudents.find(x=>x.id===s360Id);
   if (!s) { detail.innerHTML = '<div style="padding:40px;text-align:center;color:var(--ink3);font-size:13px">'+t('학생을 선택하세요','Select a student')+'</div>'; return; }
   detail.innerHTML = '<div style="padding:40px;text-align:center;color:var(--ink3);font-size:13px">'+t('불러오는 중...','Loading...')+'</div>';
@@ -41313,7 +41326,7 @@ let dailyEntries = [];
 let dailyDate = '';
 
 async function renderDailyHub() {
-  const main = document.getElementById('school-main');
+  const main = schoolHost();
   if (!main) return;
   if (!schoolStudents.length) {
     main.innerHTML = `<div style="padding:40px;text-align:center;color:var(--ink3);font-size:13px">${t('등록된 학생이 없어요.','No students registered yet.')}</div>`;
@@ -41369,7 +41382,7 @@ function dailyRadio(name) {
 }
 
 function renderDaily() {
-  const main = document.getElementById('school-main');
+  const main = schoolHost();
   const inp = 'height:36px;padding:0 10px;border:1px solid var(--border);border-radius:9px;font:600 13px var(--font);color:var(--ink);background:var(--surface)';
   const studentOpts = schoolStudents.map(x =>
     `<option value="${escAttr(x.id)}" ${x.id === dailyStudentId ? 'selected' : ''}>${escHtml(x.name || '')}${x.grade ? ` (${escHtml(x.grade)})` : ''}</option>`).join('');
@@ -41403,10 +41416,8 @@ function renderDaily() {
     </div>`;
   }).join('');
 
-  main.innerHTML = `<div class="spage" style="max-width:760px">
+  main.innerHTML = `<div class="spage">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
-      <label style="font:600 12px var(--font);color:var(--ink2)">${t('학생','Student')}</label>
-      <select onchange="changeDailyStudent(this.value)" style="${inp};min-width:160px">${studentOpts}</select>
       <button onclick="setSchoolSubMode('feedback')" style="height:34px;padding:0 13px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:9px;cursor:pointer;font:700 12px var(--font)">📬 ${t('주간 피드백 →','Weekly feedback →')}</button>
     </div>
     <div style="font:500 12px var(--font);color:var(--ink3);line-height:1.8;margin-bottom:14px;word-break:keep-all">
@@ -41526,7 +41537,7 @@ let fbList = [];          // 그 학생의 지난 피드백들
 let fbCur = null;         // 지금 보고 있는 주의 피드백 (없으면 null)
 
 async function renderFeedbackHub() {
-  const main = document.getElementById('school-main');
+  const main = schoolHost();
   if (!main) return;
   if (!schoolStudents.length) {
     main.innerHTML = `<div style="padding:40px;text-align:center;color:var(--ink3);font-size:13px">${t('등록된 학생이 없어요.','No students registered yet.')}</div>`;
@@ -41561,7 +41572,7 @@ function fbShiftWeek(n) {
 }
 
 function renderFeedback() {
-  const main = document.getElementById('school-main');
+  const main = schoolHost();
   const inp = 'height:36px;padding:0 10px;border:1px solid var(--border);border-radius:9px;font:600 13px var(--font);color:var(--ink);background:var(--surface)';
   const stu = schoolStudents.find(s => s.id === fbStudentId) || {};
   const sent = !!(fbCur && fbCur.status === 'sent');
@@ -41581,12 +41592,8 @@ function renderFeedback() {
       <button onclick="openFeedbackView('${escJs(f.id)}')" style="height:26px;padding:0 9px;border:1.5px solid var(--border);background:var(--surface);color:var(--adeep);border-radius:7px;cursor:pointer;font:700 11px var(--font)">👁 ${t('학부모 화면','Parent view')}</button>
     </div>`).join('') : `<div style="font:500 12.5px var(--font);color:var(--ink3);padding:16px 0;text-align:center">${t('아직 보낸 피드백이 없어요','No feedback yet')}</div>`;
 
-  main.innerHTML = `<div class="spage" style="max-width:780px">
+  main.innerHTML = `<div class="spage">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
-      <label style="font:600 12px var(--font);color:var(--ink2)">${t('학생','Student')}</label>
-      <select onchange="changeFbStudent(this.value)" style="${inp};min-width:150px">
-        ${schoolStudents.map(x => `<option value="${escAttr(x.id)}" ${x.id === fbStudentId ? 'selected' : ''}>${escHtml(x.name || '')}${x.grade ? ` (${escHtml(x.grade)})` : ''}</option>`).join('')}
-      </select>
       <button onclick="fbShiftWeek(-1)" style="${inp};cursor:pointer;border:1.5px solid var(--border)">‹</button>
       <input type="date" value="${escAttr(fbWeek)}" onchange="changeFbWeek(this.value)" style="${inp}"/>
       <button onclick="fbShiftWeek(1)" style="${inp};cursor:pointer;border:1.5px solid var(--border)">›</button>
