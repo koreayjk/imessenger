@@ -12897,19 +12897,30 @@ function csMissing(err) {
 }
 
 // 서버에 물어본다. fresh 면 캐시를 버리고 다시 센다.
+//  ⚠️ 사진을 올리는 길목입니다. 서버가 8초 동안 답을 못 해서, 사진 한 장마다
+//     그만큼 기다린 뒤에야 올라가기 시작했습니다 (2026-12-26 기록: 스무 번 중
+//     스무 번 실패). 그래서 오래 기다리지 않고, 한 번 못 받으면 잠시 안 묻습니다.
+const CS_WAIT = 2500, CS_REST = 120000;
+let _csDeadUntil = 0;
 async function csUsage(fresh) {
   if (!fresh && _csCache && Date.now() - _csCache.at < 120000) return _csCache;
+  if (Date.now() < _csDeadUntil) return null;
+  let timer;
   try {
-    const { data, error } = await sb.rpc('community_storage_one');
+    const { data, error } = await Promise.race([
+      sb.rpc('community_storage_one'),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('용량 확인이 늦습니다')), CS_WAIT); }),
+    ]);
     if (error) throw error;
     const r = (data || [])[0];
     if (!r || !r['볼 수 있음']) return null;
     _csCache = { at: Date.now(), used: Number(r['사용 바이트']) || 0, quota: Number(r['한도 MB']) || 0 };
     return _csCache;
   } catch (e) {
-    if (csMissing(e)) return null;     // 아직 DB 설치 전 — 막지 않는다
+    // 설치 전이든 늦든 실패든 — 사진을 막지도, 기다리게 하지도 않는다
+    _csDeadUntil = Date.now() + CS_REST;
     return null;
-  }
+  } finally { clearTimeout(timer); }
 }
 
 // 올리기 전에 한 번. 넘으면 왜 막혔는지 돌려준다.
