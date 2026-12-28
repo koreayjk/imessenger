@@ -7898,6 +7898,120 @@ let driveSearch = '';
 let driveItems = [];
 let driveCrumbs = [];
 let driveLoading = false;
+let driveCanManage = false;  // 볼 사람을 정할 수 있나 — **서버가** 알려 준다
+
+// ── 🔒 볼 사람 정하기 ────────────────────────────────────────────────
+//  "학생들이 보면 안되는 자료들이 있다고 하네 그럼 그런것들은 학생신분은
+//   빼고 보게 하고 이런걸 설정하도록"
+//
+//  · roles === null 이면 모두. 배열이면 그 안의 직급만.
+//  · 총·부총·공동체 관리자는 늘 봅니다. 학부모는 자료실 자체를 안 봅니다.
+//  · 폴더에 걸면 그 안에 든 것도 전부 — 앞으로 넣을 자료까지.
+//  ⚠️ 가르는 일은 drive-list 함수가 합니다. 여기서 숨기면 아무 소용이 없습니다.
+const DRIVE_ROLES = [
+  { v:'admin_officer', ko:'행정담당자', en:'Admin officers' },
+  { v:'teacher',       ko:'교사',       en:'Teachers' },
+  { v:'staff',         ko:'간사',       en:'Staff' },
+  { v:'student',       ko:'학생',       en:'Students' },
+];
+function driveRolesText(roles) {
+  if (!Array.isArray(roles)) return t('모두','Everyone');
+  const on = DRIVE_ROLES.filter(r => roles.includes(r.v));
+  if (!on.length) return t('관리자만','Admins only');
+  if (on.length === 3 && !roles.includes('student')) return t('학생 빼고','No students');
+  return on.map(r => t(r.ko, r.en)).join(' · ');
+}
+//  지금 폴더까지 내려오는 길에 이미 빠진 직급 (윗 폴더가 막았으면 여기서 못 푼다)
+//  key 를 주면 그 폴더 **위** 까지만 본다.
+function driveBlockedAbove(key) {
+  const out = {};
+  for (const c of driveCrumbs) {
+    if (key && c.key === key) break;
+    if (Array.isArray(c.roles)) DRIVE_ROLES.forEach(r => { if (!c.roles.includes(r.v) && !out[r.v]) out[r.v] = c.name || t('자료실','Files'); });
+  }
+  return out;
+}
+const DRIVE_LOCK_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+function driveVisBtn(key, roles) {
+  const lim = Array.isArray(roles);
+  return `<button data-drive-vis="${escAttr(key)}" onclick="event.stopPropagation();driveVisOpen('${escJs(key)}')"
+    title="${t('볼 사람 정하기','Choose who can see this')}"
+    style="flex-shrink:0;max-width:140px;height:30px;padding:0 10px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:5px;font:700 11.5px var(--font);
+    border:1px solid ${lim ? '#f0c98a' : 'var(--border)'};background:${lim ? '#fff7e8' : 'var(--surface)'};color:${lim ? '#8a5a00' : 'var(--ink2)'}">${lim ? DRIVE_LOCK_SVG : ''}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(driveRolesText(roles))}</span></button>`;
+}
+function driveVisFind(key) {
+  const it = driveItems.find(x => x.id === key);
+  if (it) return { key, name: it.name, isFolder: !!it.isFolder, roles: it.roles, inside: false };
+  const c = driveCrumbs.find(x => x.key === key);
+  return c ? { key, name: key === 'root' ? t('자료실 전체','The whole library') : c.name, isFolder: true, roles: c.roles, inside: true } : null;
+}
+let driveVisCur = null;
+function driveVisOpen(key) {
+  const it = driveVisFind(key);
+  if (!it || !driveCanManage) return;
+  driveVisCur = it;
+  const blocked = driveBlockedAbove(it.inside ? key : '');
+  const now = Array.isArray(it.roles) ? it.roles : DRIVE_ROLES.map(r => r.v);
+  const quick = (ko, en, list) => `<button type="button" onclick="driveVisPreset('${list}')"
+    style="height:34px;padding:0 13px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink2);cursor:pointer;font:700 12.5px var(--font)">${t(ko, en)}</button>`;
+  imModal('drive-vis-modal', `
+    <div style="font:800 16px var(--font);color:var(--ink);margin-bottom:3px">${t('볼 사람 정하기','Who can see this')}</div>
+    <div style="font:600 12.5px var(--font);color:var(--ink2);margin-bottom:14px;word-break:break-all">${escHtml(it.name || '')}</div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px">
+      ${quick('모두','Everyone','all')}${quick('학생 빼고','No students','nostudent')}${quick('관리자만','Admins only','none')}
+    </div>
+    <div style="border:1px solid var(--border);border-radius:12px;padding:4px 14px">
+      ${DRIVE_ROLES.map((r, i) => `<label style="display:flex;align-items:center;gap:10px;min-height:44px;${i ? 'border-top:1px solid var(--bs);' : ''}cursor:${blocked[r.v] ? 'default' : 'pointer'};font:600 13.5px var(--font);color:${blocked[r.v] ? 'var(--ink3)' : 'var(--ink)'}">
+        <input type="checkbox" class="drive-vis-role" value="${r.v}" ${now.includes(r.v) && !blocked[r.v] ? 'checked' : ''} ${blocked[r.v] ? 'disabled' : ''} style="width:18px;height:18px;flex-shrink:0"/>
+        <span>${t(r.ko, r.en)}</span>
+        ${blocked[r.v] ? `<span style="margin-left:auto;font:500 11px var(--font);text-align:right">${t(`윗 폴더 「${escHtml(blocked[r.v])}」 에서 빠져 있어요`, `Blocked by “${escHtml(blocked[r.v])}” above`)}</span>` : ''}
+      </label>`).join('')}
+    </div>
+    <div style="font:500 11.5px var(--font);color:var(--ink3);line-height:1.75;margin-top:11px;word-break:keep-all">
+      ${it.isFolder ? t('<b>이 폴더 안에 있는 것 모두</b>에 같이 적용됩니다. 앞으로 넣을 자료도 마찬가지예요.<br>','Applies to <b>everything inside this folder</b>, including files added later.<br>') : ''}
+      ${t('관리자는 늘 볼 수 있고, 학부모에게는 자료실이 열리지 않습니다.','Admins always see everything. Parents have no access to Files.')}<br>
+      ${t('이미 링크를 받아 둔 사람은 그 링크로 계속 열 수 있습니다.','Anyone who already has the link can still open it.')}
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button onclick="imCloseModal('drive-vis-modal')" style="flex:1;height:42px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink2);cursor:pointer;font:700 13.5px var(--font)">${t('취소','Cancel')}</button>
+      <button id="drive-vis-save" onclick="driveVisSave()" style="flex:2;height:42px;border:none;border-radius:10px;background:#1d3a5f;color:#fff;cursor:pointer;font:700 13.5px var(--font)">${t('저장','Save')}</button>
+    </div>`);
+}
+function driveVisPreset(kind) {
+  document.querySelectorAll('.drive-vis-role').forEach(c => {
+    if (!c.disabled) c.checked = kind === 'all' || (kind === 'nostudent' && c.value !== 'student');
+  });
+}
+async function driveVisSave() {
+  const it = driveVisCur; if (!it) return;
+  const btn = document.getElementById('drive-vis-save'); if (btn) btn.disabled = true;
+  const box = [...document.querySelectorAll('.drive-vis-role')];
+  //  윗 폴더가 막은 직급은 여기서 정한 것이 아니다 — 원래 값을 지킨다.
+  //  안 그러면 나중에 윗 폴더를 풀어도 여기가 막힌 채로 남는다.
+  const was = Array.isArray(it.roles) ? it.roles : DRIVE_ROLES.map(r => r.v);
+  const roles = box.filter(c => c.disabled ? was.includes(c.value) : c.checked).map(c => c.value);
+  const cid = CID();
+  let res;
+  if (roles.length === DRIVE_ROLES.length) {
+    res = await sb.from('drive_visibility').delete().eq('community_id', cid).eq('item_id', it.key).select('item_id');
+    //  원래 줄이 없었으면 0줄이 맞다. 있었는데 0줄이면 막힌 것이다.
+    if (!res.error && Array.isArray(it.roles) && !(res.data || []).length) res = { error: { message: t('권한이 없어요','No permission') } };
+  } else {
+    res = await sb.from('drive_visibility').upsert({
+      community_id: cid, item_id: it.key, item_name: it.key === 'root' ? null : it.name, is_folder: it.isFolder,
+      roles, set_by: ME.id, updated_at: new Date().toISOString(),
+    }, { onConflict: 'community_id,item_id' }).select('item_id');
+    if (!res.error && !(res.data || []).length) res = { error: { message: t('권한이 없어요','No permission') } };
+  }
+  if (res.error) {
+    if (btn) btn.disabled = false;
+    showUploadToast(t('저장하지 못했어요: ','Could not save: ') + (res.error.message || ''));
+    return;
+  }
+  imCloseModal('drive-vis-modal');
+  showUploadToast(t('저장했어요 — 볼 사람: ','Saved — visible to: ') + driveRolesText(roles.length === DRIVE_ROLES.length ? null : roles));
+  initDrivePage();
+}
 
 function driveIcon(it) {
   if (it.isFolder) return '📁';
@@ -7969,7 +8083,7 @@ function driveSwitchScope(sc) {
   driveSharedOn = null;        // 공동체를 바꿨을 수도 있으니 다시 본다
   drivePath = []; driveSearch = '';
   driveItems = []; driveCrumbs = []; driveRootId = ''; driveFolderId = '';
-  driveNeedsFolder = false;
+  driveNeedsFolder = false; driveCanManage = false;
   initDrivePage();
 }
 
@@ -8036,6 +8150,7 @@ async function initDrivePage(keepFocus) {
         'The drive-list function is outdated. Redeploy it with the latest code in Supabase → Edge Functions → drive-list.'
       ));
     }
+    driveCanManage = data.canManage === true;
     driveRootId = data.rootId || driveRootId;
     driveFolderId = data.folderId || driveFolderId;
     driveItems = data.files || [];
@@ -8071,6 +8186,12 @@ async function driveFnError(error) {
 
 function renderDriveError(msg) {
   const main = document.getElementById('drive-main');
+  if (/직급에게 열려 있지 않습니다/.test(msg)) {
+    main.innerHTML = `<div class="pg">${driveTabsHtml()}
+      <div style="text-align:center;padding:60px 20px;color:var(--ink2);font:600 14px var(--font);line-height:1.8">${t('자료실이 지금은 열려 있지 않아요','Files are not open to you right now')}<br>
+      <span style="font:500 12.5px var(--font);color:var(--ink3)">${t('필요한 자료가 있으면 담당 선생님께 말씀해 주세요','Please ask your teacher if you need something')}</span></div></div>`;
+    return;
+  }
   const notSetup = /DRIVE_API_KEY|GOOGLE_API_KEY|드라이브 API 키|DRIVE_ROOT_FOLDER_ID|Failed to send|non-2xx|구버전|outdated/i.test(msg);
   main.innerHTML = `<div class="pg">${driveTabsHtml()}
     <div style="max-width:620px;margin:30px auto;text-align:center">
@@ -8120,6 +8241,10 @@ function renderDrivePage() {
   if (driveNeedsFolder) return renderDriveNoFolder();
   const main = document.getElementById('drive-main');
   const searching = !!driveSearch.trim();
+  //  찾기 결과에는 단추를 안 답니다 — 어느 폴더에서 나온 것인지 서버가 모르니,
+  //  윗 폴더에서 이미 막힌 것도 '모두' 로 보여 거짓말이 됩니다.
+  const manage = driveCanManage && !searching;
+  const here = driveCrumbs[driveCrumbs.length - 1];
 
   const crumbs = searching
     ? `<span style="font-size:12.5px;color:var(--ink3)">${t('검색 결과','Search results')} · "${escHtml(driveSearch)}"</span>`
@@ -8140,7 +8265,7 @@ function renderDrivePage() {
       <div style="flex:1;min-width:0">
         <div style="font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(it.name)}</div>
       </div>
-      <span style="font-size:11px;color:var(--ink3);flex-shrink:0">${t('열기 →','Open →')}</span>
+      ${manage ? driveVisBtn(it.id, it.roles) : `<span style="font-size:11px;color:var(--ink3);flex-shrink:0">${t('열기 →','Open →')}</span>`}
     </div>`;
 
   const fileRow = (it) => `
@@ -8150,6 +8275,7 @@ function renderDrivePage() {
         <div style="font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(it.name)}</div>
         <div style="font-size:11px;color:var(--ink3)">${[driveSize(it.size), driveDate(it.modifiedTime)].filter(Boolean).join(' · ')}</div>
       </div>
+      ${manage ? driveVisBtn(it.id, it.roles) : ''}
       <a href="${escAttr(it.viewUrl)}" target="_blank" rel="noopener" title="${t('열기','Open')}" style="flex-shrink:0;width:30px;height:30px;border-radius:8px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;color:var(--ink2)">👁</a>
       ${driveIsGoogleDoc(it) ? '' : `<a href="${escAttr(it.downloadUrl)}" target="_blank" rel="noopener" title="${t('다운로드','Download')}" style="flex-shrink:0;height:30px;padding:0 11px;border-radius:8px;border:none;background:#1d3a5f;color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;font:700 11.5px var(--font)">⬇ ${t('받기','Get')}</a>`}
     </div>`;
@@ -8169,7 +8295,9 @@ function renderDrivePage() {
       ${searching ? `<button onclick="driveGoRoot()" style="height:36px;padding:0 13px;border:1.5px solid var(--border);background:white;border-radius:10px;cursor:pointer;font:600 12.5px var(--font);color:var(--ink2)">${t('← 폴더로 돌아가기','← Back to folders')}</button>` : ''}
     </div>
 
-    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:12px;min-height:18px">${crumbs}</div>
+    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:12px;min-height:18px">${crumbs}
+      ${manage && here && here.key ? `<span style="display:flex;align-items:center;gap:7px;margin-left:auto"><span style="font:600 11.5px var(--font);color:var(--ink3)">${t('이 폴더 볼 사람','Who can see this folder')}</span>${driveVisBtn(here.key, here.roles)}</span>` : ''}</div>
+    ${manage && Object.keys(driveBlockedAbove('')).length ? `<div style="font:600 12px var(--font);color:#8a5a00;background:#fff7e8;border:1px solid #f0c98a;border-radius:10px;padding:9px 12px;margin-bottom:12px;line-height:1.6">${t('여기 있는 자료는 다음 직급에게 보이지 않습니다: ','Not visible here to: ')}<b>${DRIVE_ROLES.filter(r => driveBlockedAbove('')[r.v]).map(r => t(r.ko, r.en)).join(' · ')}</b></div>` : ''}
 
     ${(!folders.length && !files.length) ? empty : `
       ${folders.length ? `<div style="font-size:11.5px;font-weight:800;color:var(--ink3);margin:4px 0 8px">${t('폴더','Folders')} (${folders.length})</div>
@@ -8177,7 +8305,7 @@ function renderDrivePage() {
       ${files.length ? `<div style="font-size:11.5px;font-weight:800;color:var(--ink3);margin:${folders.length?'20px':'4px'} 0 8px">${t('파일','Files')} (${files.length})</div>
         <div class="pg-grid pg-grid-lg" data-drive-files>${files.map(fileRow).join('')}</div>` : ''}
     `}
-    <div style="font-size:11px;color:var(--ink3);margin-top:14px;line-height:1.6">${t('※ 구글 드라이브 공유 폴더와 연결되어 있어요. 드라이브에 파일을 올리면 여기에 바로 나타납니다.','※ Connected to a shared Google Drive folder. Files added there appear here right away.')}</div>
+    <div style="font-size:11px;color:var(--ink3);margin-top:14px;line-height:1.6">${t('※ 구글 드라이브 공유 폴더와 연결되어 있어요. 드라이브에 파일을 올리면 여기에 바로 나타납니다.','※ Connected to a shared Google Drive folder. Files added there appear here right away.')}${manage ? '<br>' + t('※ 학생에게 보이면 안 되는 자료는, 먼저 폴더를 만들어 <b>학생 빼고</b> 로 정한 다음 그 안에 올려 주세요. 새로 올린 자료는 폴더의 설정을 그대로 따릅니다.','※ For files students should not see, first make a folder and set it to <b>No students</b>, then add files inside it.') : ''}</div>
   </div>`;
 }
 
@@ -18675,6 +18803,14 @@ async function renderCommunitySettings() {
   const { data: comm } = await sb.from('communities').select('*').eq('id', ME.community_id).single();
   if (!comm) { area.innerHTML = '<div style="text-align:center;padding:40px;color:var(--ink3)">공동체 정보를 불러올 수 없어요</div>'; return; }
 
+  //  자료실 폴더 ID — 관리자만 읽는 표에서. 못 읽었으면(null) 칸을 잠급니다.
+  //  빈 칸으로 보여 주면, 다른 것만 고치고 저장해도 자료실 연결이 끊깁니다.
+  let driveRoot = null;
+  try {
+    const { data: dr, error: drErr } = await sb.from('community_drive_roots').select('folder_id').eq('community_id', comm.id).maybeSingle();
+    if (!drErr) driveRoot = (dr && dr.folder_id) || comm.drive_root_folder_id || '';
+  } catch (_) {}
+
   if (_seq !== _admSeq) return;   // 늦게 끝났다 — 지금 보고 있는 탭이 아니다
   area.innerHTML = `
     <div class="pg">
@@ -18772,7 +18908,7 @@ async function renderCommunitySettings() {
         <!-- 자료실 폴더 -->
         <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
           <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:5px">자료실 폴더 (구글 드라이브)</div>
-          <input id="cs-drive" class="adm-input" value="${escAttr(comm.drive_root_folder_id||'')}" placeholder="예: 1AbC2dEfGhIjKlMnOpQrStUvWxYz" style="width:100%"/>
+          <input id="cs-drive" class="adm-input" value="${escAttr(driveRoot || '')}" ${driveRoot === null ? 'disabled title="지금 값을 읽지 못했어요 — 새로고침 후 고쳐 주세요"' : ''} placeholder="예: 1AbC2dEfGhIjKlMnOpQrStUvWxYz" style="width:100%"/>
           <div style="font-size:11px;color:var(--ink3);line-height:1.65;margin-top:6px">
             이 공동체의 자료실에서 보여줄 최상위 폴더입니다. 공동체마다 다르게 지정할 수 있어요.<br>
             드라이브 폴더 주소 <b>drive.google.com/drive/folders/<span style="color:#1d4ed8">여기</span></b> 의 마지막 부분을 넣으세요.<br>
@@ -19654,7 +19790,21 @@ async function saveCommSettings(commId) {
     // 폴더 주소를 통째로 붙여넣어도 ID 만 뽑아낸다
     const raw = driveEl.value.trim();
     const m = raw.match(/folders\/([A-Za-z0-9_-]{10,})/) || raw.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
-    updateData.drive_root_folder_id = (m ? m[1] : raw) || null;
+    const folder = (m ? m[1] : raw) || '';
+    //  폴더 ID 는 관리자만 읽는 표에 둡니다. communities 는 가입 화면 때문에
+    //  로그인 안 한 사람도 읽어서, 거기 두면 가린 자료까지 드라이브에서 바로 열립니다.
+    //  ⚠️ 칸이 잠겨 있으면(값을 못 읽음) 손대지 않습니다 — 빈 값으로 덮어씁니다.
+    if (!driveEl.disabled) {
+      const q = folder
+        ? sb.from('community_drive_roots').upsert({ community_id: commId, folder_id: folder, updated_at: new Date().toISOString() }, { onConflict: 'community_id' }).select('community_id')
+        : sb.from('community_drive_roots').delete().eq('community_id', commId).select('community_id');
+      const { data: dr, error: drErr } = await q;
+      if (drErr || (folder && !(dr || []).length)) {
+        showUploadToast('자료실 폴더를 저장하지 못했어요: ' + ((drErr && drErr.message) || '권한이 없어요'));
+        return;
+      }
+      updateData.drive_root_folder_id = null;
+    }
   }
   // 캘린더 연결은 [이 ID 로 연결] · [이걸로 연결] 버튼이 맡는다.
   // 여기서 같이 저장하면, 빈 칸으로 저장할 때 연결이 끊긴다.
