@@ -265,10 +265,27 @@ begin
 end $$;
 grant execute on function public.is_reported_message(uuid) to authenticated;
 
+--  ⚠️ '신고된 글' 을 글 하나하나에 물으면 안 됩니다. 내 방이 아닌 글마다
+--     함수를 두 번씩 불러서, 안 읽은 수 세기가 0.6초 넘게 걸렸습니다
+--     (2026-12-28 · 45일치 글 3,973개 중 3,227개가 남의 방 글). 신고된 글
+--     목록을 한 번만 받아 견주면 0.015초입니다. 보이는 글은 똑같습니다.
+create or replace function public.my_reported_message_ids()
+returns setof uuid language plpgsql stable security definer parallel safe
+set search_path = public as $$
+begin
+  if to_regclass('public.message_reports') is null then return; end if;
+  return query
+    select r.message_id from public.message_reports r
+      join public.messages m on m.id = r.message_id
+      join public.channels c on c.id = m.channel_id
+     where public.staff_of(c.community_id);
+end $$;
+revoke all on function public.my_reported_message_ids() from public, anon;
+grant execute on function public.my_reported_message_ids() to authenticated;
+
 create policy messages_select on public.messages for select to authenticated
 using ( channel_id in (select public.my_channel_ids())
-        or ( public.can_moderate_channel(channel_id)
-             and public.is_reported_message(id) ) );
+        or id in (select public.my_reported_message_ids()) );
 
 create policy messages_insert on public.messages for insert to authenticated
 with check ( sender_id = auth.uid() and channel_id in (select public.my_channel_ids()) );
