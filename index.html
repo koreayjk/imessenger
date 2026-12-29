@@ -2001,6 +2001,21 @@ a { text-underline-offset: 2px; text-decoration-thickness: 1px; }
       </div>
       <div id="memory-page" class="scroll-page"></div>
     </div>
+
+    <!-- 아베카 (학생용) — 공동체 설정에서 켠 곳에서만 입구가 보인다 -->
+    <div id="abeka-view" style="display:none;flex-direction:column;height:100%;background:var(--bg)">
+      <div style="height:56px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#1d3a5f,#2a5298);display:flex;align-items:center;justify-content:center;font-size:16px">📘</div>
+          <div>
+            <div style="font-size:15px;font-weight:700;color:var(--ink)" data-ko="아베카" data-en="Abeka">아베카</div>
+            <div style="font-size:11px;color:var(--ink3)" data-ko="오늘 할 것과 밀린 것" data-en="Today and what is behind">오늘 할 것과 밀린 것</div>
+          </div>
+        </div>
+        <div id="subnav-abeka" class="subnav-center"></div>
+      </div>
+      <div id="abeka-page" class="scroll-page"></div>
+    </div>
   </div>
 
   <!-- 4) 우측 멤버 패널 -->
@@ -4840,6 +4855,7 @@ function moreMenuItems() {
   if (canViewAllCommunities()) items.push({ icon:'🔄', label:t('공동체','Community'), act:"showCommunitySwitcher()" });
   if (canOpenAdmin()) items.push({ icon:'⚙️', label:t('관리','Admin'), act:"setMode('admin')" });
   if (!isParent()) items.push({ icon:'📜', label:t('성구암송','Memory'), act:"setMode('memory')" });
+  if (abekaForStudent()) items.push({ icon:'📘', label:t('아베카','Abeka'), act:"setMode('abeka')" });
   items.push({ icon:'📝', label:t('IM노트','IM Notes'), act:"setMode('note')" });
   if (canUseImprove()) items.push({ icon:'💡', label:t('개선창','Ideas'), act:"setMode('improve')" });
   items.push({ icon:'👤', label:t('내 프로필','My Profile'), act:"setMode('profile')" });
@@ -5247,6 +5263,14 @@ async function init() {
 
   renderPanel();
   renderMembers();
+  // 아베카 화면에서 새로고침한 학생은 공동체 설정을 먼저 읽어야 홈으로 튕기지 않는다
+  //  (그 밖의 학생은 화면을 먼저 띄우고 뒤에서 읽는다)
+  try {
+    if (isStudent()) {
+      if (sessionStorage.getItem('last_mode') === 'abeka') await abekaLoadFlag();
+      else abekaLoadFlag();
+    }
+  } catch (_) {}
   restoreLastState();          // 화면부터 띄운다
   try { notiAutoStart(); } catch (_) {}   // 허락돼 있으면 조용히, 아니면 여쭤본다
   try { kbInit(); } catch (_) {}          // 키보드가 올라올 때 입력칸 자리
@@ -5589,7 +5613,10 @@ function setMode(m, opts) {
   // 학부모는 학생 개인 화면에 들어갈 일이 없다 — '내 아이' 로 보낸다.
   // (사이드바에는 안 보이지만 새로고침 복원으로 들어올 수 있다)
   if (isParent() && ['tcs','mock','gishome','allowance','deposit','mytt','leave',
-                     'bookreport','review','reading','memory','store'].includes(m)) m = 'child';
+                     'bookreport','review','reading','memory','store','abeka'].includes(m)) m = 'child';
+  // 아베카는 쓰는 공동체의 학생만. (사이드바에는 안 보이지만 새로고침 복원으로 들어올 수 있다)
+  //  (처음 틀만 띄울 때는 공동체 설정을 아직 못 읽었으니 막지 않는다 — 내용을 채울 때 다시 걸러진다)
+  if (m === 'abeka' && !abekaForStudent() && !(opts && opts.chromeOnly)) m = 'home';
   //  📁 자료실은 학부모에게 열지 않습니다. '내 아이' 가 아니라 홈으로 보냅니다
   //  — 아이 기록이 아니라 공동체 자료라서요. (사이드바에는 안 보이지만
   //  새로고침 복원(last_mode)으로 들어올 수 있어 여기서도 막습니다)
@@ -5639,11 +5666,12 @@ function setMode(m, opts) {
   document.getElementById('mock-view').style.display = 'none';
   document.getElementById('reading-view').style.display = (!isTeacher() && m==='reading') ? 'flex' : 'none';
   document.getElementById('memory-view').style.display = m==='memory' ? 'flex' : 'none';
+  document.getElementById('abeka-view').style.display = m==='abeka' ? 'flex' : 'none';
   document.getElementById('profile-view').style.display = m==='profile' ? 'flex' : 'none';
 
   const sbTcsBtn = document.getElementById('sb-tcs');
   if (sbTcsBtn) {
-    const tcsActive = isTeacher() ? (m==='tcs' || m==='mock' || m==='reading') : (m==='gishome' || m==='profile' || m==='reading' || m==='memory' || m==='allowance' || m==='deposit' || m==='bookreport' || m==='review' || m==='leave' || m==='mytt');
+    const tcsActive = isTeacher() ? (m==='tcs' || m==='mock' || m==='reading') : (m==='gishome' || m==='profile' || m==='reading' || m==='memory' || m==='abeka' || m==='allowance' || m==='deposit' || m==='bookreport' || m==='review' || m==='leave' || m==='mytt');
     sbTcsBtn.classList.toggle('active', tcsActive);
   }
 
@@ -5653,7 +5681,7 @@ function setMode(m, opts) {
   if (m !== 'chat') { try { closeRightPanelMobile(); } catch (_) {} }
 
   const panel = document.getElementById('panel');
-  if (m === 'home' || m === 'calendar' || m === 'admin' || m === 'tcs' || m === 'mock' || m === 'reading' || m === 'memory' || m === 'profile' || m === 'school' || m === 'ops' || m === 'allowance' || m === 'deposit' || m === 'mytt' || m === 'leave' || m === 'bookreport' || m === 'review' || m === 'gishome' || m === 'store' || m === 'approval' || m === 'improve' || m === 'drive' || m === 'note' || m === 'child' || m === 'news') {
+  if (m === 'home' || m === 'calendar' || m === 'admin' || m === 'tcs' || m === 'mock' || m === 'reading' || m === 'memory' || m === 'abeka' || m === 'profile' || m === 'school' || m === 'ops' || m === 'allowance' || m === 'deposit' || m === 'mytt' || m === 'leave' || m === 'bookreport' || m === 'review' || m === 'gishome' || m === 'store' || m === 'approval' || m === 'improve' || m === 'drive' || m === 'note' || m === 'child' || m === 'news') {
     panel.style.display = 'none';
   } else {
     panel.style.display = 'flex';
@@ -5669,6 +5697,7 @@ function setMode(m, opts) {
   if (m==='mock') { if(isTeacher()){ tcsSubMode='mock'; go(initTcsPage); } else setMode('home', opts); return; }
   if (m==='reading') { if(isTeacher()){ tcsSubMode='reading'; go(initTcsPage); } else go(initReadingPage); return; }
   if (m==='memory') { go(initMemoryPage); }
+  if (m==='abeka') { go(initAbekaPage); }
   if (m==='school' || m==='ops') {
     const okSec = canAccessSchool();
     if (!okSec) { setMode('home', opts); return; }
@@ -11361,6 +11390,7 @@ const HOME_LINKS = [
   { m:'approval',  i:'✅', ko:'전자결재', en:'Approval', can:() => canAccessSchool() },
   { m:'reading',   i:'📚', ko:'Triple School', en:'Triple School', can:() => !isParent() },
   { m:'memory',    i:'📜', ko:'성구암송',   en:'Memory',  can:() => !isParent() },
+  { m:'abeka',     i:'📘', ko:'아베카',     en:'Abeka',   can:() => abekaForStudent() },
 ];
 
 // ══ 위젯 등록부 ══
@@ -16803,6 +16833,7 @@ function tcsSubnavHtml(active) {
     { key:'profile',    icon:'👤', label:t('개인정보','Profile'),    active: active==='profile' },
     { key:'reading',    icon:'📖', label:'Triple School',           active: active==='reading' },
     { key:'memory',     icon:'📜', label:t('성구암송','Memory'),      active: active==='memory' },
+    abekaForStudent() ? { key:'abeka',  icon:'📘', label:t('아베카','Abeka'),          active: active==='abeka' } : null,
     { key:'bookreport', icon:'📝', label:t('독후감','Book Report'),  active: active==='bookreport' },
     { key:'review',     icon:'✍️', label:t('활동후기','Reviews'),     active: active==='review' },
     { key:'mytt',       icon:'🗓', label:t('시간표','Timetable'),    active: active==='mytt' },
@@ -18992,6 +19023,18 @@ async function renderCommunitySettings() {
           </div>
         </div>
 
+        <!-- 아베카 교육과정 -->
+        <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
+          <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">${t('교육과정','Curriculum')}</div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer">
+            <input type="checkbox" id="cs-abeka" ${comm.abeka_enabled ? 'checked' : ''}>
+            ${t('아베카 교육과정 사용','Use the Abeka curriculum')}
+          </label>
+          <div style="font-size:11px;color:var(--ink3);line-height:1.65;margin-top:6px">
+            ${t('켜면 학사관리에 <b>아베카</b> 탭이 생기고, 학생 화면에도 아베카가 나와요. 학생마다 아베카 아카데미의 달력 주소를 넣으면 영상·시험·쉬는 날이 날짜대로 채워지고, 학생은 했는지 체크하고 선생님은 확인해요. 안 쓰는 공동체에는 아무것도 보이지 않아요.','When on, School gets an <b>Abeka</b> tab and students see Abeka too. Add each student’s Abeka Academy calendar link and the videos, tests and days off fill in by date; students check what they did and teachers confirm. Communities that do not use it see nothing.')}
+          </div>
+        </div>
+
         <!-- 전화 (통화 시간 제한) -->
         <div style="border-top:1px solid var(--border);margin:16px 0 14px;padding-top:14px">
           <div style="font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:6px">${t(`전화 — 한 통화의 시간 제한`,`Calls — time limit per call`)}</div>
@@ -19860,6 +19903,8 @@ async function saveCommSettings(commId) {
     const v = Number(clEl.value);
     if (Number.isFinite(v) && v >= 0 && v <= 180) updateData.call_limit_min = v;
   }
+  const abEl = document.getElementById('cs-abeka');
+  if (abEl) updateData.abeka_enabled = !!abEl.checked;
   if (logoUrl) updateData.logo_url = logoUrl;
   // 저장했는데 '0건'이면 오류 없이 조용히 넘어간다 — 규칙(RLS)에 막힐 때가 그렇다.
   // 그래서 바뀐 행을 돌려받아 확인한다.
@@ -19870,6 +19915,13 @@ async function saveCommSettings(commId) {
     delete updateData.veh_unit; delete updateData.veh_currency;
     ({ data: saved, error } = await sb.from('communities').update(updateData).eq('id', commId).select('id'));
     if (!error) showUploadToast(t('차량 단위·통화만 빼고 저장했어요 — db/차량_단위통화_DB설치.sql 을 실행해주세요', 'Saved except the vehicle unit and currency — run db/차량_단위통화_DB설치.sql'));
+  }
+  // 아베카 칸을 아직 안 깔았으면 그것만 빼고 다시
+  if (error && /abeka_enabled/.test(error.message || '')) {
+    const wantAbeka = updateData.abeka_enabled;
+    delete updateData.abeka_enabled;
+    ({ data: saved, error } = await sb.from('communities').update(updateData).eq('id', commId).select('id'));
+    if (!error) showUploadToast(wantAbeka ? t('아베카 설정만 빼고 저장했어요 — db/아베카_DB설치.sql 을 실행해주세요', 'Saved except the Abeka setting — run db/아베카_DB설치.sql') : t('저장했어요','Saved'));
   }
   if (error && /call_limit_min/.test(error.message || '')) {
     delete updateData.call_limit_min;
@@ -19888,6 +19940,8 @@ async function saveCommSettings(commId) {
     return;
   }
   showUploadToast(t('✅ 공동체 설정이 저장됐어요!', '✅ Community settings saved!'));
+  // 아베카를 켜고 끈 것이 바로 탭에 반영되게 (다른 공동체를 보며 바꿨다면 건드리지 않는다)
+  if (updateData.abeka_enabled !== undefined && commId === CID()) { abekaEnabled = !!updateData.abeka_enabled; abekaFlagFor = CID(); }
   loadGcalInfo();   // 캘린더를 바꿨을 수 있으니 연결 표시를 다시 읽는다
   // ME의 공동체 정보도 업데이트
   if (ME.selectedCommunity) {
@@ -26746,6 +26800,7 @@ const SCHOOL_TABS = [
   { id:'record',     label:t('생활기록부','Records'),       group:'student', section:'school' },
   { id:'reading',    label:t('트리플스쿨','Triple School'), group:'student', section:'school' },
   { id:'memory',     label:t('성구암송','Memory'),          group:'student', section:'school' },
+  { id:'abeka',      label:t('아베카','Abeka'),             group:'student', section:'school', needsAbeka:true },
   { id:'daily',      label:t('일일기록','Daily log'),        group:'student', section:'school' },
   { id:'review',     label:t('활동후기','Reviews'),          group:'student', section:'school' },
   { id:'parents',    label:t('학부모','Parents'),           group:'student', section:'school' },
@@ -26825,7 +26880,7 @@ function attIsMissingTable(e) {
 function schoolVisibleTabs() {
   // 학사·운영 화면 자체가 학생에겐 닫혀 있다. 탭 목록에서도 한 번 더 막는다.
   if (!canAccessSchool()) return [];
-  return SCHOOL_TABS.filter(x => x.section === schoolSection && (!x.admin || canSeeAdminModules()));
+  return SCHOOL_TABS.filter(x => x.section === schoolSection && (!x.admin || canSeeAdminModules()) && (!x.needsAbeka || abekaEnabled));
 }
 function schoolSubnavHtml() {
   return snBar('school', 'setSchoolSubMode', schoolVisibleTabs().map(x => ({
@@ -26836,6 +26891,7 @@ function schoolSubnavHtml() {
 }
 
 async function initSchoolPage() {
+  await abekaLoadFlag();                       // 아베카 탭을 보일지는 공동체 설정이 정한다
   const sn = document.getElementById('subnav-school');
   if (sn) sn.innerHTML = schoolSubnavHtml();
   if (!attDate) { attDate = attTodayStr(); attMonth = attDate.slice(0,7); }
@@ -26907,7 +26963,7 @@ function renderSchoolMain() {
     return renderMemoryHub();
   }
   // 👤 학생 · 🗂 생활기록부 · 📖 트리플스쿨 · 📜 성구암송 — 왼쪽 사람 목록을 함께 쓴다
-  if (['student','record','reading','memory','daily','feedback'].includes(schoolSubMode)) return renderStudent360();
+  if (['student','record','reading','memory','abeka','daily','feedback'].includes(schoolSubMode)) return renderStudent360();
   if (schoolSubMode === 'review')     return renderReviewHub();
   if (schoolSubMode === 'parents')    return renderParentsHub();
   if (schoolSubMode === 'attendance') return renderAttendanceHub();
@@ -26958,6 +27014,461 @@ const MEM_KINDS = [
 function memKindName(k) {
   const g = MEM_KINDS.find(x => x.key === (k || memKind)) || MEM_KINDS[0];
   return APP_LANG === 'en' ? g.en : g.ko;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  📘 아베카 진도 체크
+//   아베카 아카데미가 학생마다 주는 달력(.ics) 주소를 선생님이 넣으면,
+//   서버(abeka-sync)가 그 달력을 읽어 abeka_plan 에 '해야 할 일'을 채운다.
+//   학생은 영상을 보고 「했어요」, 선생님은 시험·읽기·암송 점수를 적고 「확인」.
+//   · 공동체 설정에서 「아베카 교육과정 사용」을 켠 곳에서만 보인다 (기본 꺼짐)
+//   · 쓰기는 모두 DB 함수로만 (abeka_check · abeka_confirm · abeka_set_link)
+//   · 달력 주소는 비밀 열쇠가 든 주소라 화면으로 내려오지 않는다 (abeka_links 는 클라이언트가 못 읽음)
+//   · DB: db/아베카_DB설치.sql · 서버: supabase/functions/abeka-sync
+// ═══════════════════════════════════════════════════════════════════
+let abekaEnabled = false;      // 이 공동체가 아베카를 쓰나
+let abekaFlagFor = null;       // 그 값을 어느 공동체에서 읽었나
+let abekaMode = 'class';       // 학사 화면: 'class' 반 전체 · 'one' 이 학생
+let abekaHostId = 'abeka-page';
+let abekaStaff = false;        // 지금 그리는 화면이 선생님 화면인가
+let abekaStudentId = null;
+let abekaRows = [];
+let abekaInfo = null;
+let abekaDay = null;           // 보고 있는 날 (YYYY-MM-DD)
+let abekaBusy = false;
+let abekaEditUrl = false;      // 주소 바꾸기 칸을 열었나
+let abekaShowAll = false;      // 밀린 것을 전부 보나
+const abekaTried = {};         // 학생별 마지막 자동 가져오기 시도 시각
+
+async function abekaLoadFlag(force) {
+  const cid = CID();
+  if (!force && abekaFlagFor === cid) return abekaEnabled;
+  try {
+    const { data, error } = await sb.from('communities').select('abeka_enabled').eq('id', cid).maybeSingle();
+    abekaEnabled = !error && !!(data && data.abeka_enabled);
+  } catch (_) { abekaEnabled = false; }
+  abekaFlagFor = cid;
+  return abekaEnabled;
+}
+// 학생 화면의 입구(메뉴·바로가기)를 보여도 되나
+function abekaForStudent() { return !!abekaEnabled && isStudent(); }
+
+// 아베카 점수표 (2학년 교재 부록)
+function abekaLetter(n) {
+  if (n === null || n === undefined || n === '') return '';
+  n = Number(n);
+  if (!isFinite(n)) return '';
+  return n >= 99 ? 'A+' : n >= 96 ? 'A' : n >= 94 ? 'A-' : n >= 91 ? 'B+' : n >= 88 ? 'B' : n >= 85 ? 'B-'
+       : n >= 82 ? 'C+' : n >= 79 ? 'C' : n >= 77 ? 'C-' : n >= 74 ? 'D+' : n >= 70 ? 'D' : 'F';
+}
+const ABEKA_GROUPS = { 1: 'Bees', 2: 'Beavers', 3: 'Birds' };
+const ABEKA_KIND = {
+  video:   { icon: '🎬', ko: '영상',      en: 'Video' },
+  test:    { icon: '📝', ko: '시험',      en: 'Test' },
+  verse:   { icon: '📜', ko: '성경 암송', en: 'Verse' },
+  reading: { icon: '📖', ko: '읽기 평가', en: 'Reading check' },
+  off:     { icon: '🏖', ko: '쉬는 날',   en: 'Day off' },
+};
+
+// 이 줄이 이 학생이 해야 하는 줄인가 — 읽기 모둠 줄은 그 학생 모둠 것만 (DB 의 abeka_overview 와 같은 규칙)
+function abekaCounted(r) {
+  if (r.kind === 'off') return false;
+  if (r.grp == null) return true;
+  return !!(abekaInfo && abekaInfo.reading_group && Number(abekaInfo.reading_group) === Number(r.grp));
+}
+function abekaDayLabel(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d)) return iso;
+  return APP_LANG === 'en'
+    ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+    : `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})`;
+}
+function abekaDbMissing(e) {
+  const m = String((e && (e.message || e.details)) || '');
+  return /abeka|schema cache|does not exist|Could not find the function/i.test(m) && !/permission|not allowed/i.test(m);
+}
+
+async function abekaFetchRows(studentId) {
+  let all = [], from = 0;
+  const step = 1000;                       // 한 번에 1000줄까지만 오므로 나눠서 받는다
+  for (let page = 0; page < 20; page++) {  // 한 해 달력은 2300줄쯤 — 20쪽이면 넘칠 일이 없다
+    const { data, error } = await sb.from('abeka_plan').select('*').eq('student_id', studentId)
+      .order('plan_date').order('seq').range(from, from + step - 1);
+    if (error) throw error;
+    all = all.concat(data || []);
+    if (!data || data.length < step) break;
+    from += step;
+  }
+  return all;
+}
+async function abekaLoadStudent(studentId) {
+  abekaStudentId = studentId;
+  const [rows, info] = await Promise.all([
+    abekaFetchRows(studentId),
+    sb.rpc('abeka_link_info', { p_student: studentId }),
+  ]);
+  if (info.error) throw info.error;
+  abekaRows = rows;
+  abekaInfo = (info.data && info.data[0]) || { has_link: false, reading_group: null, last_synced_at: null, last_status: null, item_count: null };
+}
+// 처음 볼 날 — 오늘 해야 할 것이 있으면 오늘, 없으면 다음 수업 날, 그것도 없으면 마지막 날
+function abekaPickDay() {
+  const today = attTodayStr();
+  const days = [...new Set(abekaRows.filter(r => r.kind !== 'off').map(r => r.plan_date))].sort();
+  if (!days.length) return today;
+  return days.find(d => d >= today) || days[days.length - 1];
+}
+function abekaStepDay(dir) {
+  const days = [...new Set(abekaRows.map(r => r.plan_date))].sort();
+  const cur = abekaDay || attTodayStr();
+  const nx = dir > 0 ? days.find(d => d > cur) : [...days].reverse().find(d => d < cur);
+  if (nx) { abekaDay = nx; abekaRerender(); }
+}
+function abekaGoToday() { abekaDay = abekaPickDay(); abekaRerender(); }
+
+function abekaRerender() {
+  const host = document.getElementById(abekaHostId);
+  if (host) host.innerHTML = abekaOneHtml();
+}
+
+// ── 쓰기 (모두 함수로. 막히면 오류가 오니 그대로 보여 준다) ──────────
+function abekaApply(id, patch) {
+  const r = abekaRows.find(x => x.id === id);
+  if (r) Object.assign(r, patch);
+}
+async function abekaCheck(id, on) {
+  const { error } = await sb.rpc('abeka_check', { p_plan: id, p_on: !!on });
+  if (error) { showUploadToast(t('저장하지 못했어요: ', 'Could not save: ') + (error.message || '')); return; }
+  const now = new Date().toISOString();
+  abekaApply(id, on ? { checked_at: now } : { checked_at: null, confirmed_at: null, confirmed_by: null, score: null });
+  abekaRerender();
+}
+async function abekaConfirm(id, on) {
+  let score = null;
+  if (on) {
+    const el = document.getElementById('abk-sc-' + id);
+    if (el && el.value !== '') {
+      score = Number(el.value);
+      if (!isFinite(score) || score < 0 || score > 100) { showUploadToast(t('점수는 0~100 사이로 적어 주세요', 'Enter a score from 0 to 100')); return; }
+    }
+  }
+  const { error } = await sb.rpc('abeka_confirm', { p_plan: id, p_on: !!on, p_score: score });
+  if (error) { showUploadToast(t('저장하지 못했어요: ', 'Could not save: ') + (error.message || '')); return; }
+  const now = new Date().toISOString();
+  const r = abekaRows.find(x => x.id === id);
+  if (on) abekaApply(id, { checked_at: (r && r.checked_at) || now, confirmed_at: now, confirmed_by: ME.id, score: score !== null ? score : (r ? r.score : null) });
+  else abekaApply(id, { confirmed_at: null, confirmed_by: null, score: null });
+  abekaRerender();
+}
+async function abekaSetGroup(val) {
+  const g = Number(val);
+  if (![1, 2, 3].includes(g)) return;
+  const { error } = await sb.rpc('abeka_set_link', { p_student: abekaStudentId, p_url: null, p_group: g });
+  if (error) { showUploadToast(t('저장하지 못했어요: ', 'Could not save: ') + (error.message || '')); return; }
+  if (abekaInfo) abekaInfo.reading_group = g;
+  abekaRerender();
+}
+async function abekaSaveUrl() {
+  const el = document.getElementById('abk-url');
+  const url = el ? el.value.trim() : '';
+  if (!url) { showUploadToast(t('달력 주소를 붙여 넣어 주세요', 'Paste the calendar link')); return; }
+  const { error } = await sb.rpc('abeka_set_link', { p_student: abekaStudentId, p_url: url, p_group: null });
+  if (error) {
+    // 주소가 틀렸을 때 DB 가 주는 말은 그대로 보여 준다 (주소 자체는 적지 않는다)
+    showUploadToast(t('저장하지 못했어요: ', 'Could not save: ') + (error.message || ''));
+    return;
+  }
+  if (el) el.value = '';                   // 비밀 열쇠가 화면에 남지 않게
+  abekaEditUrl = false;
+  await abekaSync(abekaStudentId, false);
+}
+async function abekaUnlink() {
+  if (!confirm(t('달력 연결을 끊을까요? 이미 가져온 목록과 체크는 그대로 남아요.', 'Disconnect the calendar? Items already imported and their checks stay.'))) return;
+  const { error } = await sb.rpc('abeka_unlink', { p_student: abekaStudentId });
+  if (error) { showUploadToast(t('저장하지 못했어요: ', 'Could not save: ') + (error.message || '')); return; }
+  await abekaReload();
+}
+async function abekaSync(studentId, quiet) {
+  if (abekaBusy) return;
+  abekaBusy = true; abekaTried[studentId] = Date.now(); abekaRerender();
+  try {
+    const { data, error } = await sb.functions.invoke('abeka-sync', { body: { student_id: studentId } });
+    if (error) throw new Error(error.message || 'abeka-sync');
+    if (data && data.error) { if (!quiet) showUploadToast(data.error); }
+    else if (!quiet) showUploadToast(t(`가져왔어요 — 전체 ${data.count}개 (새로 ${data.added}개)`, `Imported ${data.count} items (${data.added} new)`));
+  } catch (e) {
+    if (!quiet) showUploadToast(t('가져오지 못했어요: ', 'Could not import: ') + (e.message || e));
+  }
+  abekaBusy = false;
+  await abekaReload();
+}
+async function abekaReload() {
+  try {
+    await abekaLoadStudent(abekaStudentId);
+    if (!abekaDay) abekaDay = abekaPickDay();
+  } catch (_) { /* 이미 있는 화면을 그대로 둔다 */ }
+  abekaRerender();
+}
+// 달력을 가져온 지 오래됐으면 조용히 새로 받는다 (안 쓰는 날 달력이 바뀌었을 수 있다)
+function abekaMaybeSync() {
+  if (!abekaInfo || !abekaInfo.has_link || abekaBusy) return;
+  const last = abekaInfo.last_synced_at ? new Date(abekaInfo.last_synced_at).getTime() : 0;
+  if (Date.now() - last < 12 * 3600 * 1000) return;
+  if (Date.now() - (abekaTried[abekaStudentId] || 0) < 10 * 60 * 1000) return;   // 실패해도 10분은 쉰다
+  abekaSync(abekaStudentId, true);
+}
+
+// ── 그리기 ──────────────────────────────────────────────────────────
+function abekaCard(inner, extra) {
+  return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px;${extra || ''}">${inner}</div>`;
+}
+function abekaRowHtml(r) {
+  const k = ABEKA_KIND[r.kind] || ABEKA_KIND.video;
+  const confirmed = !!r.confirmed_at, checked = !!r.checked_at;
+  const name = r.kind === 'video'
+    ? `${escHtml(r.subject || r.title)}${r.course ? `<span style="color:var(--ink3);font-weight:500"> · ${escHtml(r.course)}</span>` : ''}`
+    : escHtml(r.title);
+  const letter = (r.score !== null && r.score !== undefined) ? abekaLetter(r.score) : '';
+  const state = confirmed
+    ? `<span style="color:#15803d;font-weight:700">✓ ${t('선생님 확인','Confirmed')}${letter ? ` · ${r.score} (${letter})` : ''}</span>`
+    : checked ? `<span style="color:#1d4ed8;font-weight:600">${t('했어요 · 확인 기다림','Done · waiting for teacher')}</span>`
+    : `<span style="color:var(--ink3)">${t('아직','Not yet')}</span>`;
+  let act = '';
+  if (r.kind === 'video') {
+    if (abekaStaff) {
+      act = confirmed
+        ? `<button onclick="abekaConfirm('${r.id}',false)" class="abk-btn">${t('확인 취소','Undo')}</button>`
+        : `<button onclick="abekaConfirm('${r.id}',true)" class="abk-btn abk-on">${t('확인','Confirm')}</button>`;
+    } else if (!confirmed) {
+      act = checked
+        ? `<button onclick="abekaCheck('${r.id}',false)" class="abk-btn">${t('취소','Undo')}</button>`
+        : `<button onclick="abekaCheck('${r.id}',true)" class="abk-btn abk-on">${t('했어요','Done')}</button>`;
+    }
+  } else if (abekaStaff) {
+    act = confirmed
+      ? `<button onclick="abekaConfirm('${r.id}',false)" class="abk-btn">${t('확인 취소','Undo')}</button>`
+      : `<input id="abk-sc-${r.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="${t('점수','Score')}" value="${r.score !== null && r.score !== undefined ? r.score : ''}"
+           style="width:64px;height:30px;border:1px solid var(--border);border-radius:8px;padding:0 8px;font:600 12px var(--font);background:var(--s2);color:var(--ink)">
+         <button onclick="abekaConfirm('${r.id}',true)" class="abk-btn abk-on">${t('확인','Confirm')}</button>`;
+  }
+  return `<div class="abk-row" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)">
+    <div style="font-size:16px;width:22px;text-align:center">${k.icon}</div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:13px;font-weight:600;color:var(--ink);word-break:break-word">${name}</div>
+      <div style="font-size:11px;margin-top:2px">${t(k.ko, k.en)}${r.lesson ? ` · ${t('수업','Lesson')} ${r.lesson}` : ''} · ${state}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">${act}</div>
+  </div>`;
+}
+
+function abekaOneHtml() {
+  const today = attTodayStr();
+  const info = abekaInfo || {};
+  const styles = `<style>
+    .abk-btn{height:30px;padding:0 12px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:8px;font:600 12px var(--font);cursor:pointer;white-space:nowrap}
+    .abk-btn.abk-on{background:#1d3a5f;border-color:#1d3a5f;color:#fff}
+    .abk-btn[disabled]{opacity:.5;cursor:default}
+  </style>`;
+
+  // ① 연결 칸
+  let link = '';
+  if (abekaStaff) {
+    const sel = `<select onchange="abekaSetGroup(this.value)" style="height:30px;border:1px solid var(--border);border-radius:8px;padding:0 8px;font:600 12px var(--font);background:var(--surface);color:var(--ink)">
+        <option value="">${t('읽기 모둠 정하기','Pick reading group')}</option>
+        ${[1, 2, 3].map(g => `<option value="${g}"${Number(info.reading_group) === g ? ' selected' : ''}>${g} · ${ABEKA_GROUPS[g]}</option>`).join('')}
+      </select>`;
+    const urlBox = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <input id="abk-url" type="password" autocomplete="off" placeholder="${t('아베카 달력 주소 (webcal:// 또는 https://)','Abeka calendar link (webcal:// or https://)')}"
+          style="flex:1;min-width:200px;height:34px;border:1px solid var(--border);border-radius:9px;padding:0 10px;font:13px var(--font);background:var(--s2);color:var(--ink)">
+        <button onclick="abekaSaveUrl()" class="abk-btn abk-on" ${abekaBusy ? 'disabled' : ''}>${t('연결하고 가져오기','Connect & import')}</button>
+      </div>
+      <div style="font-size:11px;color:var(--ink3);line-height:1.6;margin-top:6px">${t('주소에는 이 학생만의 비밀 열쇠가 들어 있어요. 저장하면 화면에서 지워지고, 서버에만 보관돼요.','The link contains a private key for this student. After saving it disappears from the screen and is kept on the server only.')}</div>`;
+    if (!info.has_link) {
+      link = `<div style="font-size:13px;color:var(--ink2);line-height:1.7">${t('아베카 아카데미에서 이 학생의 <b>달력 구독 주소</b>를 복사해 아래에 붙여 넣으면, 과목별 영상·시험·쉬는 날이 날짜대로 채워져요.','Copy this student’s <b>calendar subscription link</b> from Abeka Academy and paste it below — the lessons, tests and days off fill in by date.')}</div>${urlBox}`;
+    } else {
+      const when = info.last_synced_at ? new Date(info.last_synced_at).toLocaleString(APP_LANG === 'en' ? 'en-US' : 'ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : t('아직 안 가져옴','not yet');
+      const bad = info.last_status && String(info.last_status).indexOf('오류') === 0;
+      link = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span style="font-size:12.5px;font-weight:700;color:#15803d">🔗 ${t('달력 연결됨','Calendar connected')}</span>
+          <span style="font-size:11.5px;color:var(--ink3)">${t('마지막 가져온 때','Last imported')} ${escHtml(when)}${info.item_count ? ` · ${info.item_count}${t('개','')}` : ''}</span>
+          <span style="flex:1"></span>
+          ${sel}
+          <button onclick="abekaSync('${abekaStudentId}',false)" class="abk-btn abk-on" ${abekaBusy ? 'disabled' : ''}>${abekaBusy ? t('가져오는 중...','Importing...') : t('지금 가져오기','Import now')}</button>
+          <button onclick="abekaEditUrl=!abekaEditUrl;abekaRerender()" class="abk-btn">${t('주소 바꾸기','Change link')}</button>
+          <button onclick="abekaUnlink()" class="abk-btn">${t('연결 끊기','Disconnect')}</button>
+        </div>
+        ${bad ? `<div style="font-size:12px;color:#b91c1c;background:#fdecea;border:1px solid #f3c0bb;border-radius:9px;padding:8px 10px;margin-top:8px;line-height:1.6">${escHtml(String(info.last_status).replace(/^오류:\s*/, ''))}</div>` : ''}
+        ${abekaEditUrl ? urlBox : ''}`;
+    }
+  } else if (info.has_link) {
+    const when = info.last_synced_at ? new Date(info.last_synced_at).toLocaleString(APP_LANG === 'en' ? 'en-US' : 'ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : t('아직 안 가져옴','not yet');
+    link = `<div style="display:flex;align-items:center;gap:8px"><span style="font-size:11.5px;color:var(--ink3);flex:1">${t('달력을 가져온 때','Calendar updated')} ${escHtml(when)}</span>
+      <button onclick="abekaSync('${abekaStudentId}',false)" class="abk-btn" ${abekaBusy ? 'disabled' : ''}>${abekaBusy ? t('가져오는 중...','Importing...') : t('새로고침','Refresh')}</button></div>`;
+  } else {
+    link = `<div style="font-size:13px;color:var(--ink2);line-height:1.7">${t('아직 달력이 연결되지 않았어요. 선생님께 달력 주소를 넣어 달라고 해 주세요.','Your calendar is not connected yet. Ask your teacher to add the calendar link.')}</div>`;
+  }
+
+  // 달력이 비었으면 여기서 끝
+  if (!abekaRows.length) return styles + abekaCard(link);
+
+  // ② 숫자
+  const counted = abekaRows.filter(abekaCounted);
+  const upto = counted.filter(r => r.plan_date <= today);
+  const missing = upto.filter(r => r.plan_date < today && !r.checked_at);
+  const todayLeft = upto.filter(r => r.plan_date === today && !r.checked_at);
+  const waiting = upto.filter(r => r.checked_at && !r.confirmed_at);
+  const lessonNow = abekaRows.reduce((m, r) => (r.kind === 'video' && r.plan_date <= today && r.lesson > m ? r.lesson : m), 0);
+  const stat = (label, val, danger) => `<div style="flex:1;min-width:92px;background:${danger ? '#fdecea' : 'var(--s2)'};border:1px solid ${danger ? '#f3c0bb' : 'var(--border)'};border-radius:10px;padding:9px 12px">
+      <div style="font-size:10.5px;color:${danger ? '#c0392b' : 'var(--ink3)'}">${label}</div>
+      <div style="font-size:17px;font-weight:700;color:${danger ? '#c0392b' : 'var(--ink)'}">${val}</div></div>`;
+  const stats = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${stat(t('오늘까지 수업','Lessons so far'), lessonNow ? `${t('수업','L')} ${lessonNow}` : '—')}
+      ${stat(t('오늘 남은 것','Left today'), todayLeft.length)}
+      ${stat(t('밀린 것','Behind'), missing.length, missing.length > 0)}
+      ${abekaStaff ? stat(t('확인 기다림','To confirm'), waiting.length) : ''}
+    </div>`;
+  // 한눈에 — 전체 수업 중 어디까지 왔나 · 어제까지 한 것 · 종료까지 남은 것
+  const vids = abekaRows.filter(r => r.kind === 'video');
+  const totalLesson = vids.reduce((m, r) => (r.lesson > m ? r.lesson : m), 0);
+  const endDate = vids.reduce((m, r) => (r.plan_date > m ? r.plan_date : m), '');
+  const pct = totalLesson ? Math.min(100, Math.round(lessonNow / totalLesson * 100)) : 0;
+  const before = counted.filter(r => r.plan_date < today);
+  const beforeDone = before.filter(r => r.checked_at).length;
+  const bPct = before.length ? Math.round(beforeDone / before.length * 100) : 0;
+  const progress = totalLesson ? abekaCard(`
+    <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+      <div style="font-size:13px;font-weight:700;color:var(--ink)">${t('진도','Progress')}</div>
+      <div style="font-size:12px;color:var(--ink2)">${t('수업','Lesson')} ${lessonNow} / ${totalLesson} · ${pct}%</div>
+      <div style="flex:1"></div>
+      <div style="font-size:11.5px;color:var(--ink3)">${t(`종료까지 ${Math.max(0, totalLesson - lessonNow)}수업 남음`, `${Math.max(0, totalLesson - lessonNow)} lessons to go`)}${endDate ? ` · ${t('마지막 수업','Last lesson')} ${abekaDayLabel(endDate)}` : ''}</div>
+    </div>
+    <div style="height:9px;background:var(--s2);border-radius:6px;overflow:hidden;margin:8px 0 10px"><div style="width:${pct}%;height:100%;background:#2a5298"></div></div>
+    <div style="font-size:12px;color:var(--ink2)">${t('어제까지 한 것','Done up to yesterday')}: <b>${beforeDone} / ${before.length}</b> (${bPct}%)</div>`) : '';
+  // 점수 기록 — 시험·읽기 평가·성경 암송 (선생님이 확인하며 적은 것)
+  const scored = abekaRows.filter(r => r.confirmed_at && r.score !== null && r.score !== undefined && r.kind !== 'video')
+    .sort((a, b) => b.plan_date.localeCompare(a.plan_date)).slice(0, 12);
+  const scores = scored.length ? abekaCard(`
+    <div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px">${t('점수 기록','Scores')}</div>
+    ${scored.map(r => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--border);font-size:12.5px">
+      <span style="color:var(--ink3);width:84px;flex-shrink:0">${abekaDayLabel(r.plan_date)}</span>
+      <span style="flex:1;min-width:0;color:var(--ink);word-break:break-word">${escHtml(r.title)}</span>
+      <b style="color:var(--ink)">${r.score} (${abekaLetter(r.score)})</b></div>`).join('')}`) : '';
+  const noGroup = !(info.reading_group)
+    ? `<div style="font-size:12px;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:9px;padding:8px 10px;margin-bottom:12px;line-height:1.6">${abekaStaff ? t('읽기 모둠(Bees·Beavers·Birds)을 정하면 그 모둠의 읽기 영상이 목록에 나와요.','Pick the reading group (Bees · Beavers · Birds) to show that group’s reading videos.') : t('읽기 모둠은 선생님이 정해 주면 읽기 영상이 나와요.','Your teacher sets your reading group; the reading videos appear after that.')}</div>` : '';
+
+  // ③ 고른 날
+  if (!abekaDay) abekaDay = abekaPickDay();
+  const dayRows = abekaRows.filter(r => abekaCounted(r) && r.plan_date === abekaDay);
+  const offs = abekaRows.filter(r => r.kind === 'off' && r.plan_date <= abekaDay && abekaDay <= (r.end_date || r.plan_date));
+  const dayDone = dayRows.filter(r => r.checked_at).length;
+  const dayCard = abekaCard(`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <button onclick="abekaStepDay(-1)" class="abk-btn" aria-label="${t('앞날','Previous day')}">◀</button>
+      <div style="flex:1;text-align:center"><div style="font-size:14px;font-weight:700;color:var(--ink)">${abekaDayLabel(abekaDay)}${abekaDay === today ? ` · ${t('오늘','Today')}` : ''}</div>
+        <div style="font-size:11px;color:var(--ink3)">${dayRows.length ? `${dayDone} / ${dayRows.length} ${t('했어요','done')}` : ''}</div></div>
+      <button onclick="abekaStepDay(1)" class="abk-btn" aria-label="${t('다음날','Next day')}">▶</button>
+      ${abekaDay !== today ? `<button onclick="abekaGoToday()" class="abk-btn">${t('오늘','Today')}</button>` : ''}
+    </div>
+    ${offs.map(o => `<div style="font-size:12.5px;color:#92400e;background:#fef3c7;border-radius:9px;padding:8px 10px;margin:6px 0">🏖 ${escHtml(o.title)}</div>`).join('')}
+    ${dayRows.length ? dayRows.map(abekaRowHtml).join('') : (offs.length ? '' : `<div style="padding:14px 0;text-align:center;color:var(--ink3);font-size:12.5px">${t('이 날은 할 일이 없어요','Nothing scheduled for this day')}</div>`)}`);
+
+  // ④ 밀린 것
+  const byDate = {};
+  missing.forEach(r => { (byDate[r.plan_date] = byDate[r.plan_date] || []).push(r); });
+  const dates = Object.keys(byDate).sort().reverse();
+  const shown = abekaShowAll ? dates : dates.slice(0, 5);
+  const missCard = missing.length ? abekaCard(`
+    <div style="font-size:13px;font-weight:700;color:#c0392b;margin-bottom:2px">${t('밀린 것','Behind')} · ${missing.length}</div>
+    ${shown.map(d => `<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:var(--ink2);cursor:pointer" onclick="abekaDay='${d}';abekaRerender()">${abekaDayLabel(d)} · ${byDate[d].length}${t('개','')}</div>${byDate[d].map(abekaRowHtml).join('')}</div>`).join('')}
+    ${dates.length > 5 ? `<button onclick="abekaShowAll=!abekaShowAll;abekaRerender()" class="abk-btn" style="margin-top:10px">${abekaShowAll ? t('접기','Show less') : t(`더 보기 (${dates.length - 5}일)`, `Show more (${dates.length - 5} days)`)}</button>` : ''}`) : '';
+
+  return styles + abekaCard(link) + noGroup + progress + stats + dayCard + missCard + scores;
+}
+
+// 반 전체 — 연결된 학생마다 한 줄
+async function abekaClassHtml() {
+  const { data, error } = await sb.rpc('abeka_overview', { p_cid: CID(), p_today: attTodayStr() });
+  if (error) throw error;
+  const rows = (data || []).map(o => ({ o, s: schoolStudents.find(x => x.id === o.student_id) }))
+    .filter(x => x.s && x.o.has_link)
+    .sort((a, b) => (b.o.missing || 0) - (a.o.missing || 0) || String(a.s.name).localeCompare(String(b.s.name)));
+  if (!rows.length) {
+    return abekaCard(`<div style="padding:18px 6px;text-align:center;color:var(--ink3);font-size:13px;line-height:1.8">${t('달력이 연결된 학생이 아직 없어요.<br>왼쪽에서 학생을 고르고 「이 학생」에서 달력 주소를 넣어 주세요.','No student has a calendar connected yet.<br>Pick a student on the left and paste the calendar link under “This student”.')}</div>`);
+  }
+  const head = `<tr style="font-size:11px;color:var(--ink3);text-align:left"><th style="padding:6px 8px">${t('학생','Student')}</th><th style="padding:6px 8px">${t('오늘까지 수업','Lesson')}</th><th style="padding:6px 8px">${t('밀린 것','Behind')}</th><th style="padding:6px 8px">${t('오늘 남은 것','Left today')}</th><th style="padding:6px 8px">${t('확인 기다림','To confirm')}</th><th style="padding:6px 8px">${t('읽기 모둠','Group')}</th></tr>`;
+  const body = rows.map(({ o, s }) => `<tr onclick="abekaOpenStudent('${s.id}')" style="cursor:pointer;border-top:1px solid var(--border)" onmouseover="this.style.background='var(--s3)'" onmouseout="this.style.background='transparent'">
+      <td style="padding:9px 8px;font-size:13px;font-weight:600;color:var(--ink)">${escHtml(s.name)}<div style="font-size:10.5px;color:var(--ink3);font-weight:500">${escHtml(s.grade || '')}</div></td>
+      <td style="padding:9px 8px;font-size:13px">${o.today_lesson ? `${t('수업','L')} ${o.today_lesson}` : '—'}</td>
+      <td style="padding:9px 8px;font-size:13px;font-weight:700;color:${o.missing > 0 ? '#c0392b' : '#15803d'}">${o.missing}</td>
+      <td style="padding:9px 8px;font-size:13px">${o.today_left}</td>
+      <td style="padding:9px 8px;font-size:13px">${o.waiting}</td>
+      <td style="padding:9px 8px;font-size:12px;color:var(--ink3)">${o.reading_group ? ABEKA_GROUPS[o.reading_group] : t('안 정함','Not set')}</td></tr>`).join('');
+  return abekaCard(`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">${head}${body}</table></div>`, 'padding:8px 10px');
+}
+function abekaOpenStudent(id) { abekaMode = 'one'; selectS360(id); }
+
+function abekaSetupHtml(e) {
+  const staff = canAccessSchool();
+  return `<div style="max-width:460px;margin:40px auto;text-align:center;line-height:1.9">
+    <div style="font-size:40px;margin-bottom:10px">${staff ? '🗄️' : '📘'}</div>
+    <div style="font-size:15px;font-weight:700;color:var(--ink)">${staff ? t('데이터베이스 설정이 필요해요','Database setup required') : t('아직 준비 중이에요','Not ready yet')}</div>
+    <div style="font-size:13px;color:var(--ink3);margin-top:6px">${staff ? t('<b>db/아베카_DB설치.sql</b> 내용을 Supabase → SQL Editor 에 붙여넣고 한 번 실행해주세요.','Paste <b>db/아베카_DB설치.sql</b> into Supabase → SQL Editor and run it once.') : t('선생님이 준비하면 여기에 나와요.','Your teacher will set this up.')}</div>
+    ${staff ? `<div style="font-size:11px;color:#b91c1c;margin-top:12px">${escHtml((e && e.message) || '')}</div>` : ''}</div>`;
+}
+
+// ① 학사 화면 — 왼쪽 학생 목록 + 오른쪽 (반 전체 | 이 학생)
+async function renderS360Abeka(s) {
+  const detail = document.getElementById('s360-detail'); if (!detail) return;
+  abekaHostId = 's360-abeka'; abekaStaff = true;
+  detail.innerHTML = '<div id="s360-abeka"></div>';
+  const host = document.getElementById('s360-abeka');
+  host.innerHTML = `<div style="text-align:center;padding:40px;color:var(--ink3);font-size:13px">${t('불러오는 중...','Loading...')}</div>`;
+  if (!(await abekaLoadFlag())) {
+    host.innerHTML = `<div style="max-width:420px;margin:50px auto;text-align:center;line-height:1.9;color:var(--ink3);font-size:13px">${t('이 공동체는 아베카를 쓰지 않아요.<br>공동체 설정에서 「아베카 교육과정 사용」을 켜면 여기에 나와요.','This community does not use Abeka.<br>Turn on “Use the Abeka curriculum” in the community settings.')}</div>`;
+    return;
+  }
+  const tabs = `<div style="display:flex;gap:3px;margin-bottom:12px;background:var(--s2);border:1px solid var(--border);border-radius:9px;padding:3px;max-width:340px">
+      ${['class', 'one'].map(m => `<button onclick="abekaMode='${m}';renderS360Abeka(schoolStudents.find(x=>x.id===s360Id))" style="flex:1;height:30px;border:none;border-radius:7px;font:600 12px var(--font);cursor:pointer;background:${abekaMode === m ? '#1d3a5f' : 'transparent'};color:${abekaMode === m ? '#fff' : 'var(--ink2)'}">${m === 'class' ? t('반 전체','Whole class') : escHtml(s.name)}</button>`).join('')}
+    </div>`;
+  try {
+    if (abekaMode === 'class') {
+      host.innerHTML = tabs + await abekaClassHtml();
+    } else {
+      await abekaLoadStudent(s.id);
+      abekaDay = abekaPickDay(); abekaEditUrl = false; abekaShowAll = false;
+      host.innerHTML = tabs + `<div id="s360-abeka-body">${abekaOneHtml()}</div>`;
+      abekaHostId = 's360-abeka-body';
+      abekaMaybeSync();
+    }
+  } catch (e) {
+    host.innerHTML = abekaDbMissing(e) ? abekaSetupHtml(e)
+      : `<div style="color:#b91c1c;padding:30px;text-align:center;font-size:13px">${t('불러오기 실패: ','Failed to load: ')}${escHtml(e.message || e)}</div>`;
+  }
+}
+
+// ② 학생 화면 — 내 아베카
+async function initAbekaPage() {
+  const page = document.getElementById('abeka-page'); if (!page) return;
+  const sn = document.getElementById('subnav-abeka');
+  if (sn) sn.innerHTML = tcsSubnavHtml('abeka');
+  abekaHostId = 'abeka-page'; abekaStaff = false;
+  page.innerHTML = `<div style="text-align:center;padding:40px;color:var(--ink3);font-size:13px">${t('불러오는 중...','Loading...')}</div>`;
+  if (!(await abekaLoadFlag())) {
+    page.innerHTML = `<div style="max-width:420px;margin:50px auto;text-align:center;line-height:1.9;color:var(--ink3);font-size:13px">${t('이 공동체는 아베카를 쓰지 않아요.','This community does not use Abeka.')}</div>`;
+    return;
+  }
+  try {
+    await abekaLoadStudent(ME.id);
+    abekaDay = abekaPickDay(); abekaEditUrl = false; abekaShowAll = false;
+    page.innerHTML = `<div style="max-width:720px;margin:0 auto;padding:18px 16px">${abekaOneHtml()}</div>`;
+    // 화면 안쪽 칸을 다시 그릴 때 쓰는 자리 — 바깥 틀(폭)은 그대로 둔다
+    page.firstElementChild.id = 'abeka-body';
+    abekaHostId = 'abeka-body';
+    abekaMaybeSync();
+  } catch (e) {
+    page.innerHTML = abekaDbMissing(e) ? abekaSetupHtml(e)
+      : `<div style="color:#b91c1c;padding:30px;text-align:center;font-size:13px">${t('불러오기 실패: ','Failed to load: ')}${escHtml(e.message || e)}</div>`;
+  }
 }
 
 // 항목표를 읽어온다. 성공하면 true. 실패하면 그릴 자리에 까닭을 적고 false.
@@ -37376,6 +37887,7 @@ async function renderS360Right() {
   detail.innerHTML = '<div style="padding:40px;text-align:center;color:var(--ink3);font-size:13px">'+t('불러오는 중...','Loading...')+'</div>';
   // 성구암송은 생기부 기록을 받아올 일이 없다 — 곧바로 넘긴다.
   if (kind === 'memory') return renderS360Memory(s);
+  if (kind === 'abeka') return renderS360Abeka(s);
   tcsCurrentStudent = s;
   const { data } = await sb.from('tcs_records').select('section,data').eq('community_id',CID()).eq('student_id',s.id);
   tcsRecords = {}; (data||[]).forEach(r => { tcsRecords[r.section] = r.data || {}; });
@@ -38067,6 +38579,7 @@ function s360TcsTab(which) {
 
 function s360IsMobile() { return window.matchMedia && window.matchMedia('(max-width:900px)').matches; }
 function selectS360(id) {
+  if (schoolSubMode === 'abeka') abekaMode = 'one';   // 목록에서 학생을 누르면 그 학생 화면으로
   s360Id = id; renderS360List(); renderS360Right();
   if (s360IsMobile()) {
     const sp = document.getElementById('s360-split'); if (sp) sp.classList.add('show-detail');
