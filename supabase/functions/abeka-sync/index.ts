@@ -148,7 +148,11 @@ Deno.serve(async (req) => {
 
   const added = rows.filter((r: any) => !had.has(r.plan_key)).length;
   await admin.from("abeka_links").update({
-    last_synced_at: now, last_status: "ok", item_count: rows.length, updated_at: now,
+    last_synced_at: now,
+    // 모르는 모양이라 건너뛴 일정이 있으면 선생님이 알 수 있게 적어 둔다
+    //  (글이 아니라 'ok:skipped=3' 꼴로 — 화면이 한글·영어로 알아서 풀어 쓴다)
+    last_status: skipped > 0 ? `ok:skipped=${skipped}` : "ok",
+    item_count: rows.length, updated_at: now,
   }).eq("student_id", studentId);
 
   return json({ ok: true, count: rows.length, added, removed: stale.length, skipped });

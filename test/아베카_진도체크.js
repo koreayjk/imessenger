@@ -198,6 +198,20 @@ const 연결됨 = { has_link: true, reading_group: 1, last_synced_at: '2026-12-2
   }
 
   // ═══ ⑥ 달력 주소 넣기 ═══
+  console.log('\n── 건너뛴 일정 알림');
+  {
+    const 알림 = async (status) => {
+      await T.evaluate((st) => { window.__DB['rpc:abeka_link_info'] = [{ has_link: true, reading_group: 1, last_synced_at: '2026-12-29T12:00:00Z', last_status: st, item_count: 8 }]; abekaMode = 'one'; renderS360Abeka(schoolStudents.find(x => x.id === 's1')); }, status);
+      await 기다림(T, 900);
+      return (await 글(T, 's360-abeka-body')) || '';
+    };
+    const 있음 = await 알림('ok:skipped=3');
+    ok(/읽지 못한 일정 3개를 건너뛰었어요/.test(있음), '읽지 못해 건너뛴 일정이 있으면 몇 개인지 알려 준다', 있음.match(/달력에서.{0,40}/));
+    const 없음 = await 알림('ok');
+    ok(!/건너뛰었어요/.test(없음), '건너뛴 것이 없으면 알림이 없다');
+    await T.evaluate(() => { window.__DB['rpc:abeka_link_info'] = [{ has_link: true, reading_group: 1, last_synced_at: '2026-12-29T12:00:00Z', last_status: 'ok', item_count: 8 }]; });
+  }
+
   console.log('\n── ⑥ 달력 주소 — 저장하면 화면에서 사라진다');
   {
     const 열쇠 = 'TESTKEY' + 'abcdef0123456789';
@@ -355,6 +369,9 @@ const 연결됨 = { has_link: true, reading_group: 1, last_synced_at: '2026-12-2
       const 남음 = 거름(await 한글(t));
       ok(남음.length === 0, `선생님 영어 — ${이름}`, 남음.slice(0, 4).join(' | '));
     }
+    await t.evaluate(() => { window.__DB['rpc:abeka_link_info'] = [{ has_link: true, reading_group: 1, last_synced_at: '2026-12-29T12:00:00Z', last_status: 'ok:skipped=2', item_count: 8 }]; setMode('school'); abekaMode = 'one'; s360Id = 's1'; setSchoolSubMode('abeka'); }); await 기다림(t, 1400);
+    const 남음0 = 거름(await 한글(t));
+    ok(남음0.length === 0 && /2 calendar items could not be read/.test(await t.evaluate(() => document.body.innerText)), '선생님 영어 — 건너뛴 일정 알림', 남음0.slice(0, 3).join(' | '));
     //  주소 칸이 있는 화면(연결 전)
     await t.evaluate(() => { window.__DB['rpc:abeka_link_info'] = [{ has_link: false }]; });
     await t.evaluate(() => { setMode('school'); abekaMode = 'one'; s360Id = 's1'; setSchoolSubMode('abeka'); }); await 기다림(t, 1300);

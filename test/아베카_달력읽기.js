@@ -92,6 +92,22 @@ const 달력 = (events) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Abeka A
   const 하루 = rows.find(r => r.plan_date === '2026-10-14');
   ok(하루 && 하루.end_date === null, '하루짜리 쉬는 날은 끝나는 날이 없다', 하루 && JSON.stringify(하루.end_date));
 
+  console.log('\n── 다른 학년 달력의 낯선 제목 (숨기지 않고 보이게)');
+  const 낯섦 = parseAbekaIcs(달력([
+    ev('2026-09-02', 'Science 4 | Chapter 3 Quiz', 'Quiz'),
+    ev('2026-09-03', 'Math 5 | Unit Test 2 (Day 20)', 'Test'),
+    ev('2026-09-04', 'History 6 | Project due', 'Misc. Assignments'),
+    ev('2026-09-05', 'English 4 | Grammar Lesson 12', 'Video'),
+    ev('2026-09-06', 'Science 4 | Something unknown', 'Other'),
+  ]));
+  const 낯 = (k) => 낯섦.rows.find(r => r.title.indexOf(k) >= 0);
+  ok(낯('Chapter 3 Quiz').kind === 'test', '설명이 Quiz 면 제목이 낯설어도 점수 줄로 받는다', JSON.stringify(낯('Chapter 3 Quiz')));
+  ok(낯('Unit Test 2').kind === 'test' && 낯('Unit Test 2').lesson === 20, '시험 번호(Day 20)를 읽는다');
+  ok(낯('Project due').kind === 'test', '설명이 Misc. Assignments 면 숨기지 않고 점수 줄로 받는다');
+  const 영상 = 낯('Grammar Lesson 12');
+  ok(영상 && 영상.kind === 'video' && 영상.lesson === 12 && 영상.course === 'English 4', '설명이 Video 인 낯선 제목도 영상 줄로 받는다 (수업 12)', JSON.stringify(영상));
+  ok(낯섦.skipped === 1 && !낯('Something unknown'), '그래도 정말 모르는 것(설명 Other)은 건너뛰고 그 수를 센다', 낯섦.skipped);
+
   console.log('\n── 줄 이음·열쇠');
   const 접힘 = 달력([
     'BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260902\r\nSUMMARY:Bible 2 | Video Lesson 3 - Bi\r\n ble\r\nDESCRIPTION:Video\r\nEND:VEVENT',

@@ -88,11 +88,21 @@ export function classify(summary, description, dateIso, endIso) {
   }
 
   // 그 밖에 설명이 Test/Quiz 인 것은 시험으로 — 날짜는 있으나 번호는 모른다
-  if (/^(test|quiz)$/i.test(desc)) {
+  //  (다른 학년 달력은 제목 모양이 다를 수 있다. 숨기느니 점수를 적는 줄로 보이게 한다)
+  if (/^(test|quiz|exam|misc\.? assignments?|assignment)$/i.test(desc)) {
     const [subj] = sum.split('|');
-    return { kind: 'test', title: sum, subject: (subj || '').trim() || null, course: null, lesson: null, grp: null, key: sum, endDate: null };
+    const n = sum.match(/\b(?:Day|Lesson)\s+(\d+)/i);
+    return { kind: 'test', title: sum, subject: (subj || '').trim() || null, course: null, lesson: n ? Number(n[1]) : null, grp: null, key: sum, endDate: null };
   }
-  return null;   // 모르는 모양은 건너뛴다 — 틀리게 넣느니 빼는 게 낫다
+  //  설명이 Video 인데 제목이 "Video Lesson N - 과목" 꼴이 아닌 것 — 영상 줄로 받는다
+  if (/^video$/i.test(desc)) {
+    const parts = sum.split('|').map(x => x.trim());
+    const course = parts.length > 1 ? parts[0] : null;
+    const subject = (parts.length > 1 ? parts.slice(1).join(' | ') : parts[0]).replace(/^Video( Lesson)?\s*\d*\s*-?\s*/i, '') || sum;
+    const n = sum.match(/\b(?:Video )?Lesson\s+(\d+)/i) || sum.match(/\bDay\s+(\d+)/i);
+    return { kind: 'video', title: sum, subject, course, lesson: n ? Number(n[1]) : null, grp: groupOf(sum), key: sum, endDate: null };
+  }
+  return null;   // 모르는 모양은 건너뛴다 — 틀리게 넣느니 빼는 게 낫다. (건너뛴 수는 화면에 알린다)
 }
 
 // 달력 글 전체 → { rows, skipped }
