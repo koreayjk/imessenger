@@ -27117,6 +27117,7 @@ async function abekaFetchRows(studentId) {
   return all;
 }
 async function abekaLoadStudent(studentId) {
+  if (abekaStudentId !== studentId) abekaView = 'track';
   abekaStudentId = studentId;
   const [rows, info] = await Promise.all([
     abekaFetchRows(studentId),
@@ -27388,6 +27389,7 @@ function abekaRowHtml(r) {
 }
 
 function abekaOneHtml() {
+  if (abekaView === 'report' && abekaStaff) return abekaRepHtml();
   const today = attTodayStr();
   const info = abekaInfo || {};
   const styles = `<style>
@@ -27533,8 +27535,227 @@ function abekaOneHtml() {
     ${weeks.length > 4 ? `<button onclick="abekaShowAll=!abekaShowAll;abekaRerender()" class="abk-btn" style="margin-top:8px">${abekaShowAll ? t('접기','Show less') : t(`더 보기 (${weeks.length - 4}주)`, `Show more (${weeks.length - 4} weeks)`)}</button>` : ''}`) : '';
 
   const first = abekaStaff && missing.length >= 20;      // 막 연결한 학생 — 처리 상자를 맨 위에
-  return styles + abekaCard(link) + noGroup + progress + stats + (first ? missCard : '') + abekaGridHtml(today) + dayCard + (first ? '' : missCard) + scores;
+  const repBtn = abekaStaff ? `<div style="margin-bottom:12px"><button onclick="abekaOpenReport()" class="abk-btn" style="height:36px;width:100%">📝 ${t('프로그레스 리포트 작성','Progress Report')}</button></div>` : '';
+  return styles + abekaCard(link) + repBtn + noGroup + progress + stats + (first ? missCard : '') + abekaGridHtml(today) + dayCard + (first ? '' : missCard) + scores;
 }
+
+// ═══════════════════════════════════════════════════════════════════
+//  📝 프로그레스 리포트 — 아베카 아카데미에 내는 종이 보고서를 여기서 미리 채워 둔다
+//   · 제출은 원본 양식에 손으로 옮겨 적는다. 여기는 「옮겨 적을 값」을 모아 두는 곳이다
+//   · 양식의 칸 구조 = assets/abeka_report_forms.json (학년 1~6 · 학기별, 칸의 이름과 순서만)
+//   · 적은 값 = abeka_report (교직원만 읽고, 쓰기는 abeka_report_set 함수로만)
+//   · 달력의 확인된 점수와 같은 시험이면 칸에 연하게 보여 주고 「가져오기」로 채운다
+// ═══════════════════════════════════════════════════════════════════
+let abekaView = 'track';       // 'track' 진도 · 'report' 프로그레스 리포트
+let abekaRepForms = null;      // 양식 구조 (한 번 받으면 그대로)
+let abekaRepData = {};         // { 학기(0~6): { 칸이름: 값 } }
+let abekaRepFor = null;        // 위 값이 어느 학생 것인가
+let abekaRepPeriod = 1;
+let abekaRepBusy = false;
+let abekaRepErr = '';
+const ABEKA_FORMS_FILE = 'assets/abeka_report_forms.json';
+
+async function abekaRepLoadForms() {
+  if (abekaRepForms) return abekaRepForms;
+  const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(String(r.status)); return await r.json(); };
+  for (const u of [ABEKA_FORMS_FILE, GUIDE_MANUAL_HOST + ABEKA_FORMS_FILE]) {
+    try { const j = await get(u); if (j && j.g) { abekaRepForms = j; return j; } } catch (_) {}
+  }
+  throw new Error('forms');
+}
+async function abekaRepLoadData(studentId) {
+  const { data, error } = await sb.from('abeka_report').select('period,data').eq('student_id', studentId);
+  if (error) throw error;
+  const m = {};
+  (data || []).forEach(r => { m[Number(r.period)] = (r.data && typeof r.data === 'object') ? r.data : {}; });
+  abekaRepData = m; abekaRepFor = studentId;
+}
+async function abekaOpenReport() {
+  abekaView = 'report'; abekaRepErr = '';
+  abekaRerender();
+  try {
+    await Promise.all([abekaRepLoadForms(), abekaRepFor === abekaStudentId ? 0 : abekaRepLoadData(abekaStudentId)]);
+  } catch (e) { abekaRepErr = t('양식을 불러오지 못했어요. 잠시 뒤에 다시 열어 주세요.', 'Could not load the form. Please try again in a moment.'); }
+  if (abekaView === 'report') abekaRerender();
+}
+function abekaCloseReport() { abekaView = 'track'; abekaRerender(); }
+
+function abekaRepGrade() {
+  const own = (abekaRepData[0] || {})['x:grade'];
+  if (own && /^[1-6]$/.test(own)) return Number(own);
+  const s = (typeof schoolStudents !== 'undefined' ? schoolStudents : []).find(x => x.id === abekaStudentId);
+  const g = String((s && s.grade) || '').trim();
+  return /^[1-6]$/.test(g) ? Number(g) : 0;
+}
+function abekaRepNorm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+// 이 칸과 같은 시험이 달력에 있으면 그 줄 — 확인(점수)된 것만. 애매하면 없는 것으로 (틀린 점수를 채우느니 비운다)
+function abekaRepPlanFor(sec, tab, row) {
+  if (row.t !== 'g' || !tab.c) return null;
+  const secKey = abekaRepNorm(String(sec.h).split(/[\/—–]/)[0]);
+  if (!secKey) return null;
+  const subj = r => abekaRepNorm(r.subject);
+  const scored = r => r.confirmed_at && r.score !== null && r.score !== undefined && abekaCounted(r);
+  const verse = tab.c.some(c => c === 'VERSE' || c === 'PASSAGE');
+  const kinds = tab.c.filter(c => c === 'QUIZ' || c === 'TEST' || c === 'EXAM' || c === 'TEST*');
+  let hit = [];
+  if (verse && row.x) {
+    const ref = abekaRepNorm(row.x);
+    hit = abekaRows.filter(r => r.kind === 'verse' && subj(r).indexOf(secKey) === 0 &&
+      abekaRepNorm(String(r.title).replace(/^[^|]*\|/, '').replace(/\(Day \d+\)\s*$/i, '')) === ref);
+  } else if (kinds.length) {
+    const m = String(row.x || '').match(/^(\d+)\*?$/);
+    if (!m) return null;
+    const n = Number(m[1]), want = kinds[0].replace('*', '').toLowerCase();
+    const pool = abekaRows.filter(r => r.kind === 'test' && subj(r).indexOf(secKey) === 0).map(r => {
+      const mm = String(r.title).replace(/^[^|]*\|/, '').match(/\b(quiz|test|exam)\s*(\d+)\b/i);
+      return mm && Number(mm[2]) === n ? { r, k: mm[1].toLowerCase() } : null;
+    }).filter(Boolean).filter(x => !tab.w || new RegExp(tab.w, 'i').test(x.r.title));
+    hit = pool.filter(x => x.k === want).map(x => x.r);
+    // 양식의 EXAM 과 달력의 Test 는 같은 것으로 본다. QUIZ 는 다른 종류로 갈아타지 않는다 (퀴즈 2 에 시험 2 점수가 들어가면 안 된다)
+    if (!hit.length && want !== 'quiz') hit = pool.filter(x => x.k !== 'quiz').map(x => x.r);
+  }
+  return hit.length === 1 && scored(hit[0]) ? hit[0] : null;
+}
+function abekaRepSuggestions(period, pgs) {
+  const have = abekaRepData[period.n] || {}, out = {};
+  pgs.forEach(pg => pg.s.forEach(sec => sec.t.forEach(tab => tab.r.forEach(row => {
+    if (row.t !== 'g' || have[row.k]) return;
+    const p = abekaRepPlanFor(sec, tab, row);
+    if (p) out[row.k] = String(Number(p.score));
+  }))));
+  return out;
+}
+
+async function abekaRepSave(period, patch) {
+  abekaRepBusy = true;
+  const { data, error } = await sb.rpc('abeka_report_set', { p_student: abekaStudentId, p_period: period, p_patch: patch });
+  abekaRepBusy = false;
+  if (error) { showUploadToast(t('저장하지 못했어요: ', 'Could not save: ') + (error.message || '')); return false; }
+  const cur = Object.assign({}, abekaRepData[period] || {});
+  if (data && typeof data === 'object' && !Array.isArray(data)) abekaRepData[period] = data;
+  else { Object.keys(patch).forEach(k => { if (patch[k] === '') delete cur[k]; else cur[k] = patch[k]; }); abekaRepData[period] = cur; }
+  return true;
+}
+async function abekaRepInput(el) {
+  const period = Number(el.getAttribute('data-p')), key = el.getAttribute('data-k');
+  let v = el.type === 'checkbox' ? (el.checked ? '1' : '') : String(el.value || '').trim();
+  if (el.getAttribute('data-num') && v !== '' && v !== '?' && !/^\d{1,3}(\.\d)?$/.test(v) && !/^[A-D][+-]?$/i.test(v)) {
+    showUploadToast(t('점수는 숫자(0~100)나 글자 점수(A, B+ …)로 적어 주세요', 'Enter a number (0–100) or a letter grade (A, B+ …)'));
+    el.value = (abekaRepData[period] || {})[key] || ''; return;
+  }
+  if (await abekaRepSave(period, { [key]: v })) abekaRepCount();
+  else if (el.type === 'checkbox') el.checked = !el.checked;
+  else el.value = (abekaRepData[period] || {})[key] || '';
+}
+async function abekaRepImport() {
+  const f = abekaRepForms && abekaRepForms.g[String(abekaRepGrade())];
+  const per = f && f.p.find(p => p.n === abekaRepPeriod);
+  if (!per) return;
+  const sug = abekaRepSuggestions(per, per.pg);
+  if (!Object.keys(sug).length) return;
+  if (await abekaRepSave(per.n, sug)) abekaRerender();
+}
+function abekaRepCount() {
+  const f = abekaRepForms && abekaRepForms.g[String(abekaRepGrade())];
+  const per = f && f.p.find(p => p.n === abekaRepPeriod);
+  const el = document.getElementById('abk-rp-count');
+  if (!per || !el) return;
+  el.innerHTML = abekaRepCountHtml(per);
+}
+function abekaRepCountHtml(per) {
+  const have = abekaRepData[per.n] || {};
+  let total = 0, filled = 0;
+  per.pg.forEach(pg => pg.s.forEach(sec => sec.t.forEach(tab => tab.r.forEach(row => { total++; if (have[row.k]) filled++; }))));
+  const left = total - filled;
+  return `<b>${filled} / ${total}</b> ${t('칸 적음','filled')} · ${left ? `<span style="color:#b45309">${t(`빈칸 ${left}개`, `${left} blank`)}</span>` : `<span style="color:#15803d;font-weight:700">${t('모두 적었어요','All filled in')}</span>`}`;
+}
+
+function abekaRepRowHtml(per, sec, tab, row) {
+  const have = abekaRepData[per.n] || {};
+  const lab = `<span class="abk-rp-l">${escHtml(row.l || '')}</span><span class="abk-rp-x">${escHtml(row.x || '')}</span>`;
+  if (row.t === 'c') {
+    return `<label class="abk-rp-row" data-k="${row.k}">${lab}<input type="checkbox" data-p="${per.n}" data-k="${row.k}" ${have[row.k] ? 'checked' : ''} onchange="abekaRepInput(this)" aria-label="${escHtml(row.x || '')}"></label>`;
+  }
+  const letter = !row.l && /Accuracy|Expression|Comprehension/.test(row.x || '');
+  const p = abekaRepPlanFor(sec, tab, row);
+  const sug = p && !have[row.k] ? String(Number(p.score)) : '';
+  return `<div class="abk-rp-row" data-k="${row.k}">${lab}<input class="abk-rp-in" data-p="${per.n}" data-k="${row.k}" data-num="${letter ? '' : '1'}" maxlength="${letter ? 3 : 5}" value="${escHtml(have[row.k] || '')}" ${sug ? `placeholder="${sug}" data-sug="${sug}"` : ''} onchange="abekaRepInput(this)" aria-label="${escHtml(((row.l ? row.l + ' ' : '') + (row.x || '')).trim())}"></div>`;
+}
+function abekaRepSecHtml(per, sec) {
+  const tabs = sec.t.map(tab => {
+    const cols = tab.c && tab.c.length ? tab.c : null;
+    const head = cols ? `<div class="abk-rp-h"><span class="abk-rp-l">${escHtml(cols[0] || '')}</span><span class="abk-rp-x">${escHtml(cols.slice(1).join(' '))}${tab.w ? ` · ${escHtml(tab.w)}` : ''}</span><span class="abk-rp-g">${tab.r.every(r => r.t === 'c') ? '✓' : 'GRADE'}</span></div>`
+      : (tab.r.every(r => r.t === 'c') ? `<div class="abk-rp-h"><span class="abk-rp-x"></span><span class="abk-rp-g">CHECK ✓</span></div>` : '');
+    return head + tab.r.map(r => abekaRepRowHtml(per, sec, tab, r)).join('');
+  }).join('');
+  return `<div class="abk-rp-sec"><div class="abk-rp-t">${escHtml(sec.h)}</div>
+    ${sec.sub ? `<div class="abk-rp-sub">${escHtml(sec.sub)}</div>` : ''}
+    ${sec.note ? `<div class="abk-rp-note">${escHtml(sec.note)}</div>` : ''}${tabs}</div>`;
+}
+function abekaRepExHtml(per, ex) {
+  const have = abekaRepData[per.n] || {};
+  return `<div class="abk-rp-sec" style="grid-column:1/-1"><div class="abk-rp-ex">${ex.map(e => `<label>${escHtml(e.l)}
+    <select data-p="${per.n}" data-k="${e.k}" onchange="abekaRepInput(this)"><option value=""></option>${e.o.map(o => `<option value="${o}"${have[e.k] === o ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`).join('')}</div></div>`;
+}
+
+function abekaRepHtml() {
+  const styles = `<style>
+    .abk-btn{height:30px;padding:0 12px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:8px;font:600 12px var(--font);cursor:pointer;white-space:nowrap}
+    .abk-btn.abk-on{background:#1d3a5f;border-color:#1d3a5f;color:#fff} .abk-btn[disabled]{opacity:.5;cursor:default}
+    .abk-rp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:8px}
+    .abk-rp-sec{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--surface)}
+    .abk-rp-t{font:800 12.5px var(--font);color:var(--ink);letter-spacing:.2px}
+    .abk-rp-sub{font:600 11px var(--font);color:var(--ink3);margin-top:1px} .abk-rp-note{font:12px var(--font);color:var(--ink2);margin:4px 0;line-height:1.5}
+    .abk-rp-h,.abk-rp-row{display:flex;align-items:center;gap:8px;min-height:30px}
+    .abk-rp-h .abk-rp-l{font-size:10px;font-weight:700;color:var(--ink3);padding-right:6px}
+    .abk-rp-h{font:700 10.5px var(--font);color:var(--ink3);margin-top:8px;border-bottom:1px solid var(--border)}
+    .abk-rp-l{width:50px;flex-shrink:0;text-align:right;padding-right:4px;font:600 12.5px var(--font);color:var(--ink2)}
+    .abk-rp-x{flex:1;min-width:0;font:12.5px var(--font);color:var(--ink);word-break:break-word}
+    .abk-rp-g{width:62px;flex-shrink:0;text-align:center}
+    .abk-rp-in{width:62px;flex-shrink:0;height:28px;border:1px solid var(--border);border-radius:7px;text-align:center;font:700 13px var(--font);background:var(--s2);color:var(--ink)}
+    .abk-rp-in::placeholder{color:#93a4bd;font-weight:600} .abk-rp-in:focus{outline:2px solid #2a5298;background:var(--surface)}
+    .abk-rp-row input[type=checkbox]{width:20px;height:20px;margin-right:21px}
+    .abk-rp-ex{display:flex;flex-wrap:wrap;gap:14px;font:12.5px var(--font);color:var(--ink2)} .abk-rp-ex select{margin-left:6px;height:28px;border:1px solid var(--border);border-radius:7px;background:var(--s2);color:var(--ink)}
+    .abk-rp-tab{height:32px;padding:0 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink2);font:700 12.5px var(--font);cursor:pointer}
+    .abk-rp-tab.on{background:#1d3a5f;border-color:#1d3a5f;color:#fff}
+    .abk-rp-id{display:flex;flex-wrap:wrap;gap:8px} .abk-rp-id label{font:600 11px var(--font);color:var(--ink3);display:flex;flex-direction:column;gap:3px}
+    .abk-rp-id input{height:32px;border:1px solid var(--border);border-radius:8px;padding:0 9px;font:13px var(--font);background:var(--s2);color:var(--ink);width:150px}
+  </style>`;
+  const back = `<button onclick="abekaCloseReport()" class="abk-btn">‹ ${t('진도 보기','Back to progress')}</button>`;
+  if (abekaRepErr) return styles + abekaCard(`${back}<div style="margin-top:12px;font-size:13px;color:#b91c1c">${escHtml(abekaRepErr)}</div>`);
+  if (!abekaRepForms || abekaRepFor !== abekaStudentId) return styles + abekaCard(`${back}<div style="padding:22px;text-align:center;color:var(--ink3);font-size:13px">${t('불러오는 중...','Loading...')}</div>`);
+
+  const stu = (typeof schoolStudents !== 'undefined' ? schoolStudents : []).find(x => x.id === abekaStudentId);
+  const grade = abekaRepGrade();
+  const prof = abekaRepData[0] || {};
+  const idBox = `<div class="abk-rp-id">
+      ${[['x:acct', t('계정 번호 (Account No.)','Account No.')], ['x:sid', t('학생 번호 (Student ID No.)','Student ID No.')], ['x:teacher', t('가정교사 (Home Teacher)','Home Teacher')]].map(([k, l]) => `<label>${l}<input data-p="0" data-k="${k}" value="${escHtml(prof[k] || '')}" maxlength="60" onchange="abekaRepInput(this)"></label>`).join('')}
+      <label>${t('학년','Grade')}<select data-p="0" data-k="x:grade" style="height:32px;border:1px solid var(--border);border-radius:8px;background:var(--s2);color:var(--ink)" onchange="abekaRepInput(this);abekaRepRegrade()">
+        ${grade ? '' : '<option value=""></option>'}${[1, 2, 3, 4, 5, 6].map(g => `<option value="${g}"${grade === g ? ' selected' : ''}>${g}</option>`).join('')}</select></label></div>`;
+  const head = abekaCard(`${back}
+    <div style="font-size:15px;font-weight:800;color:var(--ink);margin:10px 0 2px">📝 ${t('프로그레스 리포트','Progress Report')}${stu ? ` · ${escHtml(stu.name)}` : ''}</div>
+    <div style="font-size:12px;color:var(--ink3);line-height:1.6;margin-bottom:10px">${t('아베카에 내는 종이 보고서와 같은 순서예요. 여기에 적어 두었다가, 낼 때 원본 양식에 그대로 옮겨 적으세요. (주소·전화번호·서명은 원본에 직접 적어요)','Same order as the paper report you send to Abeka. Fill it in here, then copy it onto the original form when you submit. (Address, phone and signature go on the original.)')}</div>
+    ${idBox}`);
+  if (!grade) return styles + head + abekaCard(`<div style="font-size:13px;color:var(--ink2);line-height:1.7">${t('학년(1~6)을 골라 주세요. 위 「학년」에서 고르면 그 학년의 양식이 나와요.','Pick the grade (1–6) above to show that grade’s form.')}</div>`);
+  const form = abekaRepForms.g[String(grade)];
+  if (!form || !form.p.length) return styles + head;
+  if (!form.p.some(p => p.n === abekaRepPeriod)) abekaRepPeriod = form.p[0].n;
+  const per = form.p.find(p => p.n === abekaRepPeriod);
+  const tabs = form.p.map(p => `<button class="abk-rp-tab${p.n === per.n ? ' on' : ''}" onclick="abekaRepPeriod=${p.n};abekaRerender()">${t(`${p.n}기`, `Period ${p.n}`)}<span style="font-weight:500;font-size:10.5px"> · ${escHtml(p.sheet)}</span></button>`).join('');
+  const sug = abekaRepSuggestions(per, per.pg), nSug = Object.keys(sug).length;
+  const cover = per.cover && per.cover.length ? `<div style="font-size:11.5px;color:var(--ink3);line-height:1.7;margin-top:6px">${t('이 보고서가 다루는 수업','Lessons covered')}: ${per.cover.map(c => `${escHtml(c[0])} ${escHtml(c[1])}`).join(' · ')}${per.send ? ` · ${t('보내는 때','Send after')}: ${escHtml(per.send)}` : ''}</div>` : '';
+  const bar = abekaCard(`<div style="display:flex;gap:6px;flex-wrap:wrap">${tabs}</div>${cover}
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
+      <div id="abk-rp-count" style="font-size:12.5px;color:var(--ink2)">${abekaRepCountHtml(per)}</div><div style="flex:1"></div>
+      <button class="abk-btn abk-on" id="abk-rp-import" onclick="abekaRepImport()" ${nSug && !abekaRepBusy ? '' : 'disabled'}>${nSug ? t(`달력 점수 ${nSug}칸 가져오기`, `Import ${nSug} calendar scores`) : t('가져올 달력 점수 없음','No calendar scores to import')}</button>
+    </div>
+    <div style="font-size:11px;color:var(--ink3);margin-top:6px;line-height:1.6">${t('연한 숫자는 달력에서 확인된 같은 시험의 점수예요. 「가져오기」를 눌러야 칸에 들어가요. 점수는 100에서 틀린 점수를 뺀 값이에요.','Faded numbers are confirmed scores of the same test from the calendar. They only go in when you press Import. Score = 100 minus the points missed.')}</div>`);
+  const pages = per.pg.map((pg, i) => `<div style="margin-bottom:6px"><div style="font-size:12px;font-weight:800;color:var(--ink2);margin:12px 0 0">${t('쪽','Page')} ${i + 1}${i === 0 && per.pg.length > 1 ? ' (over)' : ''}</div>
+      <div class="abk-rp-grid" data-pg="${i + 1}">${pg.s.map(s => abekaRepSecHtml(per, s)).join('')}${pg.ex && pg.ex.length ? abekaRepExHtml(per, pg.ex) : ''}</div></div>`).join('');
+  return styles + head + bar + pages;
+}
+function abekaRepRegrade() { setTimeout(abekaRerender, 0); }
 
 // 반 전체 — 연결된 학생마다 한 줄
 async function abekaClassHtml() {

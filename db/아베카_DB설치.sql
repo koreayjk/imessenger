@@ -296,3 +296,71 @@ begin
 end $$;
 revoke execute on function public.abeka_catch_up(uuid, date) from public, anon;
 grant execute on function public.abeka_catch_up(uuid, date) to authenticated;
+
+-- ── 9. 프로그레스 리포트 (교직원) ───────────────────────────────
+--  아베카 아카데미에 내는 종이 보고서를 여기서 미리 채워 두는 곳.
+--  제출은 원본 양식에 손으로 옮겨 적는다 — 이 표는 「옮겨 적을 값」을 모아 둘 뿐이다.
+--   · period 0   : 학생 정보 (계정 번호·학생 번호·학년 고르기 등 — 해마다 같은 것)
+--   · period 1~6 : 그 학기의 점수 칸 · 구두 읽기 점수 · 예/아니오 칸
+--   · data       : { "1.3": "95", "x:acct": "…" }  — 칸 이름 → 적은 값. 비운 칸은 키가 없다
+--  부모님·학생에게는 열지 않는다 (교직원만 읽고, 쓰기는 함수로만).
+--  ⚠️ 이 파일에는 아베카 교재 내용이 없다. 양식의 칸 구조는 앱의 assets/abeka_report_forms.json 에 있다.
+create table if not exists public.abeka_report (
+  student_id   uuid not null,
+  period       smallint not null check (period between 0 and 6),
+  community_id uuid not null,
+  data         jsonb not null default '{}'::jsonb,
+  updated_by   uuid,
+  updated_at   timestamptz not null default now(),
+  primary key (student_id, period)
+);
+alter table public.abeka_report enable row level security;
+
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public'
+                  and tablename = 'abeka_report' and policyname = 'abeka_report_select') then
+    create policy abeka_report_select on public.abeka_report
+      for select to authenticated
+      using ( public.staff_of(community_id) );
+  end if;
+end $$;
+
+revoke all on public.abeka_report from anon;
+revoke insert, update, delete on public.abeka_report from authenticated;
+grant select on public.abeka_report to authenticated;
+
+--  칸을 적는다. p_patch 는 {"칸이름":"값", …}. 값이 빈 글자("")면 그 칸을 비운다.
+--  통째로 덮어쓰지 않고 바뀐 칸만 합친다 (두 선생님이 다른 칸을 동시에 적어도 서로 지우지 않게).
+--  돌려주는 값 = 합친 뒤의 전체 칸.
+create or replace function public.abeka_report_set(p_student uuid, p_period int, p_patch jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_cid uuid; v_on boolean; v_old jsonb; v_new jsonb;
+begin
+  if p_period is null or p_period < 0 or p_period > 6 then raise exception '학기는 0~6 입니다'; end if;
+  if p_patch is null or jsonb_typeof(p_patch) <> 'object' then raise exception '적을 내용이 올바르지 않습니다'; end if;
+  if (select count(*) from jsonb_object_keys(p_patch)) > 150 then raise exception '한 번에 너무 많습니다'; end if;
+  if exists (select 1 from jsonb_each(p_patch) e
+              where jsonb_typeof(e.value) <> 'string' or length(e.value #>> '{}') > 120 or length(e.key) > 40) then
+    raise exception '칸 값이 올바르지 않습니다';
+  end if;
+  select m.community_id into v_cid from public.members m where m.id = p_student;
+  if v_cid is null or not public.staff_of(v_cid) then raise exception '적을 권한이 없습니다'; end if;
+  select c.abeka_enabled into v_on from public.communities c where c.id = v_cid;
+  if not coalesce(v_on, false) then raise exception '아베카를 쓰지 않는 공동체입니다'; end if;
+
+  select data into v_old from public.abeka_report where student_id = p_student and period = p_period;
+  select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) into v_new
+    from jsonb_each(coalesce(v_old, '{}'::jsonb) || p_patch) e
+   where e.value <> '""'::jsonb;
+
+  insert into public.abeka_report (student_id, period, community_id, data, updated_by, updated_at)
+  values (p_student, p_period, v_cid, v_new, auth.uid(), now())
+  on conflict (student_id, period)
+  do update set data = excluded.data, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+  return v_new;
+end $$;
+revoke execute on function public.abeka_report_set(uuid, int, jsonb) from public, anon;
+grant  execute on function public.abeka_report_set(uuid, int, jsonb) to authenticated;
+
+notify pgrst, 'reload schema';
