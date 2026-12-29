@@ -27141,6 +27141,115 @@ function abekaStepDay(dir) {
 }
 function abekaGoToday() { abekaDay = abekaPickDay(); abekaRerender(); }
 
+// ── 주간 표 ─────────────────────────────────────────────
+//  줄 나열만으로는 「이번 주에 뭐가 남았나」가 한눈에 안 보인다. 과목(세로) × 요일(가로)
+//  표로 놓고, 칸 색으로 상태를 보여 준다. 칸을 누르면 바로 체크(학생)·확인(선생님).
+function abekaIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function abekaMonday(iso) {
+  const d = new Date(iso + 'T00:00:00'); const w = (d.getDay() + 6) % 7;   // 월요일=0
+  d.setDate(d.getDate() - w); return abekaIso(d);
+}
+function abekaAddDays(iso, n) { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return abekaIso(d); }
+function abekaShortDay(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  return APP_LANG === 'en' ? d.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }) : `${d.getMonth() + 1}/${d.getDate()}`;
+}
+function abekaStepWeek(dir) { abekaDay = abekaAddDays(abekaDay || attTodayStr(), dir * 7); abekaRerender(); }
+function abekaPickDate(iso) { abekaDay = iso; abekaRerender(); }
+function abekaCell(id) {
+  const r = abekaRows.find(x => x.id === id); if (!r) return;
+  if (r.kind !== 'video') { abekaPickDate(r.plan_date); return; }       // 점수를 적는 줄은 아래 날 칸에서
+  if (abekaStaff) { abekaConfirm(id, !r.confirmed_at); return; }
+  if (r.confirmed_at) { showUploadToast(t('선생님이 확인한 것은 바꿀 수 없어요', 'Confirmed by the teacher — cannot be changed')); return; }
+  abekaCheck(id, !r.checked_at);
+}
+function abekaCellStyle(r, today) {
+  if (r.confirmed_at) return { st: 'confirmed', bg: '#dcfce7', fg: '#15803d', bd: '#86efac', mark: '✓' };
+  if (r.checked_at)   return { st: 'waiting',   bg: '#dbeafe', fg: '#1d4ed8', bd: '#93c5fd', mark: '✓' };
+  if (r.plan_date < today)  return { st: 'missing', bg: '#fee2e2', fg: '#b91c1c', bd: '#fca5a5', mark: '' };
+  if (r.plan_date === today) return { st: 'today',  bg: '#fff7ed', fg: '#c2410c', bd: '#fdba74', mark: '' };
+  return { st: 'later', bg: 'var(--s2)', fg: 'var(--ink3)', bd: 'var(--border)', mark: '' };
+}
+function abekaGridHtml(today) {
+  const mon = abekaMonday(abekaDay || today);
+  const days = [0, 1, 2, 3, 4].map(i => abekaAddDays(mon, i));
+  const counted = abekaRows.filter(abekaCounted);
+  const subjects = [];
+  counted.filter(r => r.kind === 'video').forEach(r => { const k = r.subject || r.title; if (!subjects.includes(k)) subjects.push(k); });
+  const week = counted.filter(r => r.plan_date >= days[0] && r.plan_date <= days[4]);
+  const lessons = week.filter(r => r.kind === 'video' && r.lesson).map(r => r.lesson);
+  const range = lessons.length ? `${t('수업','Lesson')} ${Math.min(...lessons)}${Math.max(...lessons) !== Math.min(...lessons) ? '–' + Math.max(...lessons) : ''}` : '';
+  const offOf = d => abekaRows.find(r => r.kind === 'off' && r.plan_date <= d && d <= (r.end_date || r.plan_date));
+  const canTap = r => r.kind === 'video' && (abekaStaff || !r.confirmed_at);
+  const cellBtn = r => {
+    const c = abekaCellStyle(r, today);
+    const tip = escHtml(r.title) + (r.confirmed_at ? ' — ' + t('선생님 확인','Confirmed') : r.checked_at ? ' — ' + t('했어요','Done') : '');
+    return `<button type="button" class="abk-cell" data-abk-cell="${r.id}" data-state="${c.st}" ${canTap(r) ? '' : 'data-static="1"'} title="${tip}" onclick="abekaCell('${r.id}')"
+      style="background:${c.bg};color:${c.fg};border-color:${c.bd}">${c.mark ? `<b>${c.mark}</b> ` : ''}${r.lesson || ''}</button>`;
+  };
+  const head = days.map(d => `<th class="abk-dh${d === abekaDay ? ' sel' : ''}${d === today ? ' today' : ''}" onclick="abekaPickDate('${d}')">
+      <div>${(APP_LANG === 'en' ? ['Mon','Tue','Wed','Thu','Fri'] : ['월','화','수','목','금'])[days.indexOf(d)]}</div><div style="font-weight:500;font-size:10.5px">${abekaShortDay(d)}</div></th>`).join('');
+  const offRow = days.some(offOf) ? `<tr><td class="abk-sub"></td>${days.map(d => { const o = offOf(d);
+      return `<td class="abk-off">${o ? `<span title="${escHtml(o.title)}">🏖 ${escHtml(String(o.title).split('—')[0].trim().slice(0, 14))}</span>` : ''}</td>`; }).join('')}</tr>` : '';
+  const body = subjects.map(sj => `<tr><td class="abk-sub" title="${escHtml(sj)}">${escHtml(sj)}</td>${days.map(d => {
+      const rs = counted.filter(r => r.kind === 'video' && (r.subject || r.title) === sj && r.plan_date === d);
+      return `<td class="abk-td${offOf(d) && !rs.length ? ' abk-offc' : ''}">${rs.map(cellBtn).join('')}</td>`; }).join('')}</tr>`).join('');
+  const exams = days.map(d => counted.filter(r => r.kind !== 'video' && r.plan_date === d));
+  const examRow = exams.some(a => a.length) ? `<tr><td class="abk-sub">📝 ${t('시험·평가','Tests')}</td>${exams.map(a => `<td class="abk-td">${a.map(r => {
+      const c = abekaCellStyle(r, today);
+      const short = String(r.title).split('|').pop().replace(/\(Day \d+\)/i, '').trim();
+      const sc = (r.score !== null && r.score !== undefined) ? ` <b>${r.score}</b>` : '';
+      return `<button type="button" class="abk-cell abk-ex" data-abk-cell="${r.id}" data-state="${c.st}" title="${escHtml(r.title)}" onclick="abekaCell('${r.id}')"
+        style="background:${c.bg};color:${c.fg};border-color:${c.bd}">${c.mark ? `<b>${c.mark}</b> ` : ''}${escHtml(short.slice(0, 16))}${sc}</button>`; }).join('')}</td>`).join('')}</tr>` : '';
+  const dot = (bg, bd, txt) => `<span class="abk-lg"><i style="background:${bg};border-color:${bd}"></i>${txt}</span>`;
+  const hint = abekaStaff
+    ? t('칸을 누르면 <b>확인</b>, 다시 누르면 취소돼요. 시험은 눌러서 아래에서 점수를 적어요.', 'Tap a cell to <b>confirm</b>, tap again to undo. Tap a test to enter its score below.')
+    : t('영상을 보고 칸을 누르면 <b>했어요</b>가 돼요.', 'After watching a video, tap its cell to mark it <b>done</b>.');
+  return abekaCard(`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <button onclick="abekaStepWeek(-1)" class="abk-btn" aria-label="${t('이전 주','Previous week')}">◀</button>
+      <div style="flex:1;text-align:center"><div style="font-size:14px;font-weight:700;color:var(--ink)">${abekaShortDay(days[0])} – ${abekaShortDay(days[4])}</div>
+        <div style="font-size:11px;color:var(--ink3)">${range}</div></div>
+      <button onclick="abekaStepWeek(1)" class="abk-btn" aria-label="${t('다음 주','Next week')}">▶</button>
+      ${mon !== abekaMonday(today) ? `<button onclick="abekaPickDate('${today}')" class="abk-btn">${t('이번 주','This week')}</button>` : ''}
+    </div>
+    <div style="overflow-x:auto"><table class="abk-grid"><thead><tr><th class="abk-sub"></th>${head}</tr></thead><tbody>${offRow}${body}${examRow}</tbody></table></div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--ink3);align-items:center">
+      ${dot('#dcfce7', '#86efac', t('선생님 확인','Confirmed'))}${dot('#dbeafe', '#93c5fd', t('했어요(확인 기다림)','Done'))}${dot('#fee2e2', '#fca5a5', t('밀림','Behind'))}${dot('#fff7ed', '#fdba74', t('오늘','Today'))}${dot('var(--s2)', 'var(--border)', t('아직','Later'))}
+    </div>
+    <div style="font-size:11.5px;color:var(--ink3);margin-top:6px;line-height:1.6">${hint}</div>`);
+}
+
+// ── 「여기까지는 했음」 — 처음 연결했을 때 지난 수업을 한 번에 ──
+function abekaCatchTargets(through) {
+  return abekaRows.filter(r => abekaCounted(r) && !r.confirmed_at && r.plan_date <= through);
+}
+function abekaCatchPreview() {
+  const el = document.getElementById('abk-cu-date'), out = document.getElementById('abk-cu-n'), btn = document.getElementById('abk-cu-btn');
+  if (!el || !out) return;
+  const n = el.value ? abekaCatchTargets(el.value).length : 0;
+  out.textContent = t(`${n}개`, `${n} items`);
+  if (btn) btn.disabled = !n || abekaBusy;
+}
+async function abekaCatchUp() {
+  const el = document.getElementById('abk-cu-date'); const d = el && el.value;
+  if (!d) { showUploadToast(t('날짜를 골라 주세요', 'Pick a date')); return; }
+  const targets = abekaCatchTargets(d);
+  if (!targets.length) { showUploadToast(t('처리할 것이 없어요', 'Nothing to mark')); return; }
+  if (!confirm(t(`${abekaDayLabel(d)}까지 ${targets.length}개를 모두 「했음 · 확인」으로 처리할까요?\n점수는 비워 두고, 나중에 시험마다 적으면 됩니다.`,
+                 `Mark all ${targets.length} items up to ${abekaDayLabel(d)} as done and confirmed?\nScores stay empty — enter them test by test later.`))) return;
+  abekaBusy = true; abekaRerender();
+  const { data, error } = await sb.rpc('abeka_catch_up', { p_student: abekaStudentId, p_through: d });
+  abekaBusy = false;
+  if (error) { abekaRerender(); showUploadToast(t('저장하지 못했어요: ', 'Could not save: ') + (error.message || '')); return; }
+  const n = Number(data) || 0;
+  if (!n) { abekaRerender(); showUploadToast(t('아무것도 바뀌지 않았어요. 권한을 확인해 주세요.', 'Nothing changed. Check your permission.')); return; }
+  const now = new Date().toISOString();
+  targets.forEach(r => abekaApply(r.id, { checked_at: r.checked_at || now, confirmed_at: now, confirmed_by: ME.id }));
+  abekaRerender();
+  showUploadToast(t(`${n}개를 처리했어요`, `${n} items marked`));
+}
+
 function abekaRerender() {
   const host = document.getElementById(abekaHostId);
   if (host) host.innerHTML = abekaOneHtml();
@@ -27245,7 +27354,7 @@ function abekaRowHtml(r) {
     : escHtml(r.title);
   const letter = (r.score !== null && r.score !== undefined) ? abekaLetter(r.score) : '';
   const state = confirmed
-    ? `<span style="color:#15803d;font-weight:700">✓ ${t('선생님 확인','Confirmed')}${letter ? ` · ${r.score} (${letter})` : ''}</span>`
+    ? `<span style="color:#15803d;font-weight:700">✓ ${t('선생님 확인','Confirmed')}${letter ? ` · ${r.score} (${letter})` : (r.kind !== 'video' ? ` · ${t('점수 아직 없음','no score yet')}` : '')}</span>`
     : checked ? `<span style="color:#1d4ed8;font-weight:600">${t('했어요 · 확인 기다림','Done · waiting for teacher')}</span>`
     : `<span style="color:var(--ink3)">${t('아직','Not yet')}</span>`;
   let act = '';
@@ -27260,11 +27369,13 @@ function abekaRowHtml(r) {
         : `<button onclick="abekaCheck('${r.id}',true)" class="abk-btn abk-on">${t('했어요','Done')}</button>`;
     }
   } else if (abekaStaff) {
-    act = confirmed
+    const noScore = r.score === null || r.score === undefined;
+    act = (confirmed && !noScore)
       ? `<button onclick="abekaConfirm('${r.id}',false)" class="abk-btn">${t('확인 취소','Undo')}</button>`
       : `<input id="abk-sc-${r.id}" type="number" min="0" max="100" inputmode="numeric" placeholder="${t('점수','Score')}" value="${r.score !== null && r.score !== undefined ? r.score : ''}"
            style="width:64px;height:30px;border:1px solid var(--border);border-radius:8px;padding:0 8px;font:600 12px var(--font);background:var(--s2);color:var(--ink)">
-         <button onclick="abekaConfirm('${r.id}',true)" class="abk-btn abk-on">${t('확인','Confirm')}</button>`;
+         <button onclick="abekaConfirm('${r.id}',true)" class="abk-btn abk-on">${confirmed ? t('점수 저장','Save score') : t('확인','Confirm')}</button>
+         ${confirmed ? `<button onclick="abekaConfirm('${r.id}',false)" class="abk-btn">${t('확인 취소','Undo')}</button>` : ''}`;
   }
   return `<div class="abk-row" style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)">
     <div style="font-size:16px;width:22px;text-align:center">${k.icon}</div>
@@ -27283,6 +27394,15 @@ function abekaOneHtml() {
     .abk-btn{height:30px;padding:0 12px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);border-radius:8px;font:600 12px var(--font);cursor:pointer;white-space:nowrap}
     .abk-btn.abk-on{background:#1d3a5f;border-color:#1d3a5f;color:#fff}
     .abk-btn[disabled]{opacity:.5;cursor:default}
+    .abk-grid{border-collapse:separate;border-spacing:4px;width:100%;table-layout:fixed;min-width:520px}
+    .abk-grid th{font:700 12px var(--font);color:var(--ink2);padding:4px 2px;border-radius:8px;cursor:pointer;text-align:center}
+    .abk-grid th.sel{background:#1d3a5f;color:#fff} .abk-grid th.today:not(.sel){background:#fff7ed;color:#c2410c}
+    .abk-grid th.abk-sub,.abk-grid td.abk-sub{width:118px;text-align:left;cursor:default;font:600 12px var(--font);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none}
+    .abk-td{vertical-align:top;padding:0} .abk-offc{background:var(--s2);border-radius:8px;opacity:.6}
+    .abk-off{font-size:10.5px;color:#92400e;text-align:center;background:#fef3c7;border-radius:8px;padding:3px 2px;overflow:hidden;white-space:nowrap}
+    .abk-cell{display:block;width:100%;min-height:36px;border:1px solid;border-radius:8px;font:600 12px var(--font);cursor:pointer;padding:4px 2px;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .abk-cell[data-static]{cursor:default} .abk-ex{font-size:10.5px;min-height:34px}
+    .abk-lg{display:inline-flex;align-items:center;gap:5px} .abk-lg i{width:13px;height:13px;border:1px solid;border-radius:4px;display:inline-block}
   </style>`;
 
   // ① 연결 칸
@@ -27388,17 +27508,32 @@ function abekaOneHtml() {
     ${offs.map(o => `<div style="font-size:12.5px;color:#92400e;background:#fef3c7;border-radius:9px;padding:8px 10px;margin:6px 0">🏖 ${escHtml(o.title)}</div>`).join('')}
     ${dayRows.length ? dayRows.map(abekaRowHtml).join('') : (offs.length ? '' : `<div style="padding:14px 0;text-align:center;color:var(--ink3);font-size:12.5px">${t('이 날은 할 일이 없어요','Nothing scheduled for this day')}</div>`)}`);
 
-  // ④ 밀린 것
-  const byDate = {};
-  missing.forEach(r => { (byDate[r.plan_date] = byDate[r.plan_date] || []).push(r); });
-  const dates = Object.keys(byDate).sort().reverse();
-  const shown = abekaShowAll ? dates : dates.slice(0, 5);
+  // ④ 밀린 것 — 주마다 묶어서. 줄 수백 개를 쭉 나열하지 않는다
+  const byWeek = {};
+  missing.forEach(r => { const w = abekaMonday(r.plan_date); (byWeek[w] = byWeek[w] || []).push(r); });
+  const weeks = Object.keys(byWeek).sort().reverse();
+  const shownW = abekaShowAll ? weeks : weeks.slice(0, 4);
+  const yest = abekaAddDays(today, -1);
+  const catchBox = abekaStaff && missing.length ? `
+    <div style="background:#fff8ec;border:1px solid #f0dfba;border-radius:12px;padding:11px 13px;margin:8px 0 4px">
+      <div style="font-size:12.5px;font-weight:700;color:#7a5a16">${t('이미 해 온 부분이 있나요?','Already done some of it?')}</div>
+      <div style="font-size:11.5px;color:#7a5a16;margin:3px 0 8px;line-height:1.6">${t('고른 날짜까지를 한 번에 「했음 · 확인」으로 처리해요. 점수는 비워 두고, 나중에 시험마다 적으면 돼요.','Marks everything up to the chosen date as done and confirmed. Scores stay empty — enter them later, test by test.')}</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <input id="abk-cu-date" type="date" value="${yest}" max="${yest}" onchange="abekaCatchPreview()" style="height:32px;border:1px solid var(--border);border-radius:8px;padding:0 8px;font:600 12.5px var(--font);background:var(--surface);color:var(--ink)">
+        <span style="font-size:12px;color:var(--ink2)">${t('까지','up to')} · <b id="abk-cu-n">${t(`${abekaCatchTargets(yest).length}개`, `${abekaCatchTargets(yest).length} items`)}</b></span>
+        <button id="abk-cu-btn" onclick="abekaCatchUp()" class="abk-btn abk-on" ${abekaBusy ? 'disabled' : ''}>${t('여기까지는 했음','Mark as done up to here')}</button>
+      </div></div>` : '';
   const missCard = missing.length ? abekaCard(`
     <div style="font-size:13px;font-weight:700;color:#c0392b;margin-bottom:2px">${t('밀린 것','Behind')} · ${missing.length}</div>
-    ${shown.map(d => `<div style="margin-top:10px"><div style="font-size:12px;font-weight:700;color:var(--ink2);cursor:pointer" onclick="abekaDay='${d}';abekaRerender()">${abekaDayLabel(d)} · ${byDate[d].length}${t('개','')}</div>${byDate[d].map(abekaRowHtml).join('')}</div>`).join('')}
-    ${dates.length > 5 ? `<button onclick="abekaShowAll=!abekaShowAll;abekaRerender()" class="abk-btn" style="margin-top:10px">${abekaShowAll ? t('접기','Show less') : t(`더 보기 (${dates.length - 5}일)`, `Show more (${dates.length - 5} days)`)}</button>` : ''}`) : '';
+    ${catchBox}
+    ${shownW.map(w => `<div class="abk-wk" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border);cursor:pointer" onclick="abekaPickDate('${w}')">
+        <div style="flex:1;font-size:12.5px;color:var(--ink)">${abekaShortDay(w)} – ${abekaShortDay(abekaAddDays(w, 4))}</div>
+        <div style="font-size:12px;font-weight:700;color:#c0392b">${byWeek[w].length}${t('개','')}</div>
+        <div style="font-size:11.5px;color:var(--ink3)">${t('이 주 보기','View week')} ›</div></div>`).join('')}
+    ${weeks.length > 4 ? `<button onclick="abekaShowAll=!abekaShowAll;abekaRerender()" class="abk-btn" style="margin-top:8px">${abekaShowAll ? t('접기','Show less') : t(`더 보기 (${weeks.length - 4}주)`, `Show more (${weeks.length - 4} weeks)`)}</button>` : ''}`) : '';
 
-  return styles + abekaCard(link) + noGroup + progress + stats + dayCard + missCard + scores;
+  const first = abekaStaff && missing.length >= 20;      // 막 연결한 학생 — 처리 상자를 맨 위에
+  return styles + abekaCard(link) + noGroup + progress + stats + (first ? missCard : '') + abekaGridHtml(today) + dayCard + (first ? '' : missCard) + scores;
 }
 
 // 반 전체 — 연결된 학생마다 한 줄

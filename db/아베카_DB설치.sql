@@ -269,3 +269,30 @@ end $$;
 revoke execute on function public.abeka_child_summary(uuid, date) from public, anon;
 grant  execute on function public.abeka_child_summary(uuid, date) to authenticated;
 notify pgrst, 'reload schema';
+
+-- ── 8. 「여기까지는 했음」 일괄 확인 (교직원) ───────────────────
+--  처음 연결하면 지난 수업이 전부 「밀린 것」으로 잡힌다. 이미 해 온 부분을
+--  날짜를 골라 한 번에 「했음 · 확인」 으로 만든다. 점수는 건드리지 않는다
+--  (시험은 점수 없이 확인만 되고, 점수는 나중에 줄마다 적는다).
+--  이미 확인된 줄은 그대로 두고, 이 학생의 읽기 모둠이 아닌 읽기 줄과 쉬는 날은 건너뛴다.
+create or replace function public.abeka_catch_up(p_student uuid, p_through date)
+returns int language plpgsql security definer set search_path = public as $$
+declare v_cid uuid; v_grp smallint; n int;
+begin
+  select community_id into v_cid from public.members where id = p_student;
+  if v_cid is null or not public.staff_of(v_cid) then raise exception '확인 권한이 없습니다'; end if;
+  if p_through is null then raise exception '날짜를 골라 주세요'; end if;
+  select reading_group into v_grp from public.abeka_links where student_id = p_student;
+  update public.abeka_plan
+     set checked_at   = coalesce(checked_at, now()),
+         confirmed_at = now(),
+         confirmed_by = auth.uid(),
+         updated_at   = now()
+   where student_id = p_student and kind <> 'off' and plan_date <= p_through
+     and confirmed_at is null
+     and (grp is null or grp = v_grp);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.abeka_catch_up(uuid, date) from public, anon;
+grant execute on function public.abeka_catch_up(uuid, date) to authenticated;
