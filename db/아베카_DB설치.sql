@@ -231,3 +231,41 @@ notify pgrst, 'reload schema';
 select (select count(*) from public.communities where abeka_enabled) as "아베카 쓰는 공동체",
        (select count(*) from public.abeka_links)                      as "연결된 학생",
        (select count(*) from public.abeka_plan)                       as "달력 줄";
+
+-- ── 7. 학부모에게 보여 줄 것: 점수와 진도만 ─────────────────
+--  부모님에게는 표를 열어 주지 않는다. 이 함수가 돌려주는 것만 본다:
+--   · 몇 수업째인지 · 전체 수업 수 · 마지막 수업 날
+--   · 선생님이 확인하며 적은 점수 (시험·읽기 평가·성경 암송)
+--  영상을 했는지·밀린 것·달력 주소는 돌려주지 않는다.
+--  내 아이(student_parents)이거나 그 공동체 교직원만 부를 수 있고,
+--  그 공동체가 아베카를 켜 둔 때만 내용이 나온다.
+create or replace function public.abeka_child_summary(p_student uuid, p_today date)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_cid uuid; v_on boolean; v_now int; v_total int; v_last date; v_scores jsonb;
+begin
+  select community_id into v_cid from public.members where id = p_student;
+  if v_cid is null then return jsonb_build_object('enabled', false); end if;
+  if not (p_student in (select public.my_children()) or public.staff_of(v_cid)) then
+    raise exception '권한이 없습니다';
+  end if;
+  select coalesce(abeka_enabled, false) into v_on from public.communities where id = v_cid;
+  if not coalesce(v_on, false) then return jsonb_build_object('enabled', false); end if;
+
+  select max(lesson) filter (where plan_date <= p_today), max(lesson), max(plan_date)
+    into v_now, v_total, v_last
+    from public.abeka_plan where student_id = p_student and kind = 'video';
+
+  select coalesce(jsonb_agg(jsonb_build_object('date', plan_date, 'kind', kind, 'title', title, 'score', score)
+                            order by plan_date desc), '[]'::jsonb)
+    into v_scores
+    from (select plan_date, kind, title, score from public.abeka_plan
+           where student_id = p_student and kind <> 'video' and kind <> 'off'
+             and confirmed_at is not null and score is not null
+           order by plan_date desc limit 40) s;
+
+  return jsonb_build_object('enabled', true, 'lesson_now', coalesce(v_now, 0), 'total', coalesce(v_total, 0),
+                            'last_date', v_last, 'scores', v_scores);
+end $$;
+revoke execute on function public.abeka_child_summary(uuid, date) from public, anon;
+grant  execute on function public.abeka_child_summary(uuid, date) to authenticated;
+notify pgrst, 'reload schema';
