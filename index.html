@@ -27199,9 +27199,10 @@ function abekaGridHtml(today) {
   const examRow = exams.some(a => a.length) ? `<tr><td class="abk-sub">📝 ${t('시험·평가','Tests')}</td>${exams.map(a => `<td class="abk-td">${a.map(r => {
       const c = abekaCellStyle(r, today);
       const short = String(r.title).split('|').pop().replace(/\(Day \d+\)/i, '').trim();
+      const subj = String(r.title).indexOf('|') > -1 ? String(r.title).split('|')[0].trim() : (r.subject || '');
       const sc = (r.score !== null && r.score !== undefined) ? ` <b>${r.score}</b>` : '';
       return `<button type="button" class="abk-cell abk-ex" data-abk-cell="${r.id}" data-state="${c.st}" title="${escHtml(r.title)}" onclick="abekaCell('${r.id}')"
-        style="background:${c.bg};color:${c.fg};border-color:${c.bd}">${c.mark ? `<b>${c.mark}</b> ` : ''}${escHtml(short.slice(0, 16))}${sc}</button>`; }).join('')}</td>`).join('')}</tr>` : '';
+        style="background:${c.bg};color:${c.fg};border-color:${c.bd}">${subj ? `<span class="abk-exs">${escHtml(subj)}</span>` : ''}<span class="abk-exn">${c.mark ? `<b>${c.mark}</b> ` : ''}${escHtml(short)}${sc}</span></button>`; }).join('')}</td>`).join('')}</tr>` : '';
   const dot = (bg, bd, txt) => `<span class="abk-lg"><i style="background:${bg};border-color:${bd}"></i>${txt}</span>`;
   const hint = abekaStaff
     ? t('칸을 누르면 <b>확인</b>, 다시 누르면 취소돼요. 시험은 눌러서 아래에서 점수를 적어요.', 'Tap a cell to <b>confirm</b>, tap again to undo. Tap a test to enter its score below.')
@@ -27403,7 +27404,8 @@ function abekaOneHtml() {
     .abk-td{vertical-align:top;padding:0} .abk-offc{background:var(--s2);border-radius:8px;opacity:.6}
     .abk-off{font-size:10.5px;color:#92400e;text-align:center;background:#fef3c7;border-radius:8px;padding:3px 2px;overflow:hidden;white-space:nowrap}
     .abk-cell{display:block;width:100%;min-height:36px;border:1px solid;border-radius:8px;font:600 12px var(--font);cursor:pointer;padding:4px 2px;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .abk-cell[data-static]{cursor:default} .abk-ex{font-size:10.5px;min-height:34px}
+    .abk-cell[data-static]{cursor:default} .abk-ex{font-size:10.5px;min-height:40px;display:flex;flex-direction:column;justify-content:center;gap:1px;line-height:1.25}
+    .abk-exs{display:block;font-size:9.5px;font-weight:700;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .abk-exn{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .abk-lg{display:inline-flex;align-items:center;gap:5px} .abk-lg i{width:13px;height:13px;border:1px solid;border-radius:4px;display:inline-block}
   </style>`;
 

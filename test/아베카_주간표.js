@@ -103,6 +103,11 @@ const 연결됨 = { has_link: true, reading_group: 1, last_synced_at: '2026-12-2
     await 이동(pg, '2026-12-18');
     const q2 = await 칸(pg, 'q2');
     ok(q2 && q2.st === 'confirmed' && /93/.test(q2.txt), '확인된 시험 칸은 초록 상태이고 점수가 보인다', JSON.stringify(q2));
+    //  선교사님: 「이게 어떤 수업의 과제인지 알아?」 — 시험 칸에 「Quiz 12」만 있으면 어느 과목 것인지 모른다
+    const sub = await pg.evaluate(() => { const e = document.querySelector('[data-abk-cell="q2"]'); const s = e && e.querySelector('.abk-exs'), n = e && e.querySelector('.abk-exn');
+      const r = e && e.getBoundingClientRect(), a = s && s.getBoundingClientRect(), b = n && n.getBoundingClientRect();
+      return e ? { s: s && s.textContent.trim(), n: n && n.textContent.trim(), above: !!(a && b && a.top < b.top), inside: !!(r && a && b && a.top >= r.top - 1 && b.bottom <= r.bottom + 1) } : null; });
+    ok(sub && sub.s === 'Language' && /Quiz 14/.test(sub.n) && sub.above && sub.inside, '시험 칸에 과목 이름(Language)이 시험 이름 위에 함께 나온다', JSON.stringify(sub));
     const q1 = await 칸(pg, 'q1'); await 이동(pg, '2026-12-11');
     ok((await 칸(pg, 'q1')).st === 'missing', '지난 주 안 한 시험은 밀림으로 나온다');
     await 이동(pg, '2027-01-04');
