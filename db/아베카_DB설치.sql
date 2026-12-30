@@ -86,7 +86,7 @@ grant select on public.abeka_plan to authenticated;
 
 -- ── 4. 연결 · 모둠 (선생님만) ─────────────────────────────
 --  p_url 이 비어 있으면 주소는 그대로 두고 모둠만 바꾼다.
---  주소는 아베카 아카데미 달력 주소만 받는다 (서버가 남의 주소를 대신 열어 주지 않도록).
+--  주소는 아베카 달력 주소(academy.abeka.com · athome.abeka.com)만 받는다 (서버가 남의 주소를 대신 열어 주지 않도록).
 create or replace function public.abeka_set_link(p_student uuid, p_url text, p_group smallint default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_cid uuid; v_url text;
@@ -99,7 +99,7 @@ begin
   v_url := nullif(btrim(coalesce(p_url, '')), '');
   if v_url is not null then
     if v_url ~* '^webcal://' then v_url := 'https://' || substr(v_url, 10); end if;
-    if v_url !~ '^https://academy\.abeka\.com/Calendar/Calendar_Subscription\.aspx\?data=[A-Za-z0-9%+/=_.~-]+$' then
+    if v_url !~ '^https://(academy|athome)\.abeka\.com/Calendar/Calendar_Subscription\.aspx\?data=[A-Za-z0-9%+/=_.~-]+$' then
       raise exception '아베카 아카데미 달력 주소가 아닙니다';
     end if;
   end if;

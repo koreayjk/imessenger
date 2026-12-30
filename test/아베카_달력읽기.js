@@ -127,11 +127,15 @@ const 달력 = (events) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Abeka A
   const 좋은 = 'webcal://academy.abeka.com/Calendar/Calendar_Subscription.aspx?data=AbC123%2fxyz%3d';
   ok(normalizeAbekaUrl(좋은) === 'https://academy.abeka.com/Calendar/Calendar_Subscription.aspx?data=AbC123%2fxyz%3d', 'webcal:// 은 https:// 로 바꿔 받는다');
   ok(normalizeAbekaUrl(좋은.replace('webcal://', 'https://')) !== null, 'https:// 도 받는다');
+  ok(normalizeAbekaUrl(좋은.replace('academy.', 'athome.')) === 'https://athome.abeka.com/Calendar/Calendar_Subscription.aspx?data=AbC123%2fxyz%3d', '홈스쿨 계정(athome.abeka.com) 주소도 받는다');
   const 나쁜 = {
     '남의 서버':        'https://evil.example.com/Calendar/Calendar_Subscription.aspx?data=abc',
     '닮은 서버':        'https://academy.abeka.com.evil.com/Calendar/Calendar_Subscription.aspx?data=abc',
     '앞에 붙인 서버':   'https://evil.com/?x=https://academy.abeka.com/Calendar/Calendar_Subscription.aspx?data=abc',
     '로그인 정보로 속이기': 'https://academy.abeka.com@evil.com/Calendar/Calendar_Subscription.aspx?data=abc',
+    '닮은 athome 서버': 'https://athome.abeka.com.evil.com/Calendar/Calendar_Subscription.aspx?data=abc',
+    'athome 로그인 정보로 속이기': 'https://athome.abeka.com@evil.com/Calendar/Calendar_Subscription.aspx?data=abc',
+    '다른 아베카 서버': 'https://store.abeka.com/Calendar/Calendar_Subscription.aspx?data=abc',
     '다른 길':          'https://academy.abeka.com/Admin/Calendar_Subscription.aspx?data=abc',
     'http(안 잠김)':    'http://academy.abeka.com/Calendar/Calendar_Subscription.aspx?data=abc',
     '내부 주소':        'https://169.254.169.254/latest/meta-data',

@@ -131,6 +131,6 @@ export function parseAbekaIcs(text) {
 export function normalizeAbekaUrl(input) {
   let u = String(input || '').trim();
   if (/^webcal:\/\//i.test(u)) u = 'https://' + u.slice(9);
-  if (!/^https:\/\/academy\.abeka\.com\/Calendar\/Calendar_Subscription\.aspx\?data=[A-Za-z0-9%+\/=_\-.~]+$/.test(u)) return null;
+  if (!/^https:\/\/(?:academy|athome)\.abeka\.com\/Calendar\/Calendar_Subscription\.aspx\?data=[A-Za-z0-9%+\/=_\-.~]+$/.test(u)) return null;
   return u;
 }

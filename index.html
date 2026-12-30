@@ -27304,7 +27304,7 @@ function abekaCheckUrl(raw) {
   u = m[0].replace(/[),.;]+$/, '').replace(/^webcal:\/\//i, 'https://').replace(/^http:\/\//i, 'https://');
   const mm = u.match(/^https:\/\/([^\/?#]*)([^?#]*)(?:\?([^#]*))?/i);
   const host = mm ? mm[1] : '', pth = mm ? mm[2] : '', q = mm && mm[3] ? mm[3] : '';
-  if (host.toLowerCase() !== 'academy.abeka.com') return { err: t(`주소가 아베카 아카데미(academy.abeka.com)의 것이 아니에요. 받은 주소의 서버: ${host.slice(0, 40)}`, `This is not an Abeka Academy link (academy.abeka.com). Server in your link: ${host.slice(0, 40)}`) };
+  if (!['academy.abeka.com', 'athome.abeka.com'].includes(host.toLowerCase())) return { err: t(`주소가 아베카(academy.abeka.com · athome.abeka.com)의 것이 아니에요. 받은 주소의 서버: ${host.slice(0, 40)}`, `This is not an Abeka link (academy.abeka.com or athome.abeka.com). Server in your link: ${host.slice(0, 40)}`) };
   if (pth !== '/Calendar/Calendar_Subscription.aspx') return { err: t(`달력 구독 주소가 아니에요. 받은 주소의 길: ${pth.slice(0, 60)} (「Calendar_Subscription.aspx」여야 해요)`, `This is not a calendar subscription link. Path in your link: ${pth.slice(0, 60)} (it should be “Calendar_Subscription.aspx”)`) };
   const parts = q.split('&');
   const names = parts.map(x => x.split('=')[0]);

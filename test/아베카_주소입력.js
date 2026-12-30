@@ -21,6 +21,7 @@ const 열쇠 = 'ZXhhbXBsZUtleU5vdFJlYWwxMjM0NTY3ODkw%2BabC%3D';   // 가짜 열�
     'webcal://':                 좋음.replace('https://', 'webcal://'),
     'WEBCAL:// 대문자':          좋음.replace('https://', 'WEBCAL://'),
     'http://':                   좋음.replace('https://', 'http://'),
+    '홈스쿨(athome) 주소':       좋음.replace('academy.', 'athome.'),
     '앞뒤 공백·줄바꿈':          '  \n' + 좋음 + '\n ',
     '큰따옴표':                  '"' + 좋음 + '"',
     '굽은 따옴표':               '\u201c' + 좋음 + '\u201d',
@@ -31,13 +32,14 @@ const 열쇠 = 'ZXhhbXBsZUtleU5vdFJlYWwxMjM0NTY3ODkw%2BabC%3D';   // 가짜 열�
   };
   for (const [이름, v] of Object.entries(받음)) {
     const r = await 검사(v);
-    ok(r && r.url === 좋음, `받는다 — ${이름}`, JSON.stringify(r));
+    ok(r && r.url === (/athome/.test(v) ? 좋음.replace('academy.', 'athome.') : 좋음), `받는다 — ${이름}`, JSON.stringify(r));
   }
 
   console.log('\n── ② 거르고 이유를 알려 주는 것');
   const 거름 = {
     '다른 서버':    ['https://evil.example.com/Calendar/Calendar_Subscription.aspx?data=abc', /evil\.example\.com/],
     '닮은 서버':    ['https://academy.abeka.com.evil.com/Calendar/Calendar_Subscription.aspx?data=abc', /academy\.abeka\.com\.evil\.com/],
+    '다른 아베카 서버': ['https://store.abeka.com/Calendar/Calendar_Subscription.aspx?data=abc', /store\.abeka\.com/],
     '다른 길':      ['https://academy.abeka.com/Calendar/Other.aspx?data=abc', /Other\.aspx/],
     'data 가 없음': ['https://academy.abeka.com/Calendar/Calendar_Subscription.aspx?id=abc', /data=/],
     '다른 항목 붙음': [기본 + 열쇠 + '&type=ics', /type/],
