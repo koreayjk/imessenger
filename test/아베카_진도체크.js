@@ -221,12 +221,16 @@ const 연결됨 = { has_link: true, reading_group: 1, last_synced_at: '2026-12-2
     const 칸 = await T.evaluate(() => { const e = document.getElementById('abk-url'); return e ? { type: e.type, auto: e.autocomplete } : null; });
     ok(칸 && 칸.type === 'password', '주소 칸은 가려서 보인다 (어깨너머로 열쇠가 보이지 않게)', JSON.stringify(칸));
 
-    //  틀린 주소 — DB 가 거절하면 가져오기를 시작하지 않는다
+    //  틀린 주소 — 화면에서 먼저 걸러 이유를 말해 준다 (서버에도 안 보낸다)
+    await T.evaluate(() => { document.getElementById('abk-url').value = 'https://example.com/x'; window.__rpc.length = 0; abekaSaveUrl(); }); await 기다림(T, 500);
+    ok((await T.evaluate(() => window.__fn.filter(x => x.name === 'abeka-sync').length)) === 0 && (await T.evaluate(() => window.__rpc.filter(x => x.name === 'abeka_set_link').length)) === 0, '틀린 주소는 서버에 보내지도, 가져오기를 시작하지도 않는다');
+    ok(await T.evaluate(() => document.body.innerText.includes('example.com')), '왜 안 되는지 말해 준다');
+    //  모양은 맞는데 DB 가 거절하면 — 가져오기를 시작하지 않고 DB 가 주는 말을 보여 준다
     await T.evaluate(() => { window.__err = { table: 'rpc:abeka_set_link', e: { message: '아베카 아카데미 달력 주소가 아닙니다' }, times: 1 }; });
-    await T.evaluate(() => { document.getElementById('abk-url').value = 'https://example.com/x'; abekaSaveUrl(); }); await 기다림(T, 500);
+    await T.evaluate((u) => { document.getElementById('abk-url').value = u; abekaSaveUrl(); }, 주소); await 기다림(T, 500);
     const 가져옴1 = await T.evaluate(() => window.__fn.filter(x => x.name === 'abeka-sync').length);
-    ok(가져옴1 === 0, '틀린 주소는 가져오기를 시작하지 않는다', 가져옴1);
-    ok(await T.evaluate(() => document.body.innerText.includes('달력 주소가 아닙니다')), '왜 안 되는지 말해 준다');
+    ok(가져옴1 === 0, 'DB 가 거절하면 가져오기를 시작하지 않는다', 가져옴1);
+    ok(await T.evaluate(() => document.body.innerText.includes('달력 주소가 아닙니다')), 'DB 가 거절한 이유도 보여 준다');
 
     //  맞는 주소
     await T.evaluate(() => { window.__DB['rpc:abeka_link_info'] = [{ has_link: true, reading_group: null, last_synced_at: new Date().toISOString(), last_status: 'ok', item_count: 8 }]; });
@@ -238,7 +242,7 @@ const 연결됨 = { has_link: true, reading_group: 1, last_synced_at: '2026-12-2
     await 기다림(T, 1200);
     const 저장 = await 호출(T, 'abeka_set_link');
     const 마지막 = 저장[저장.length - 1];
-    ok(마지막 && 마지막.args.p_student === 's2' && 마지막.args.p_url === 주소, '선생님이 넣은 주소가 DB 함수로 간다 (그 학생 것으로)', JSON.stringify(마지막 && Object.keys(마지막.args)));
+    ok(마지막 && 마지막.args.p_student === 's2' && 마지막.args.p_url === 주소.replace('webcal://', 'https://'), '선생님이 넣은 주소가 DB 함수로 간다 (그 학생 것으로, webcal 은 https 로 바꿔서)', JSON.stringify(마지막 && Object.keys(마지막.args)));
     const 가져옴 = await T.evaluate(() => window.__fn.filter(x => x.name === 'abeka-sync'));
     ok(가져옴.length === 1 && 가져옴[0].body.student_id === 's2', '저장하면 바로 서버가 그 학생 달력을 가져온다', JSON.stringify(가져옴));
     const 샘 = await T.evaluate((k) => ({

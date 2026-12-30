@@ -27294,10 +27294,32 @@ async function abekaSetGroup(val) {
   if (abekaInfo) abekaInfo.reading_group = g;
   abekaRerender();
 }
+// 붙여 넣은 글에서 달력 주소를 골라 다듬고, 안 되면 「어디가 다른지」를 알려 준다.
+//  ⚠️ 비밀 열쇠(data= 뒤의 값)는 안내 글에 넣지 않는다. 서버의 규칙(abeka_set_link)은 그대로 엄격하다.
+function abekaCheckUrl(raw) {
+  let u = String(raw || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/\u00a0/g, ' ').trim();
+  if (!u) return { err: t('달력 주소를 붙여 넣어 주세요', 'Paste the calendar link') };
+  const m = u.match(/(?:webcal|https?):\/\/[^\s"'<>\u201c\u201d\u2018\u2019]+/i);   // 앞뒤에 다른 글·따옴표가 붙어 있어도 주소만
+  if (!m) return { err: t('주소가 webcal:// 또는 https:// 로 시작해야 해요. 아베카 달력 구독 주소를 통째로 복사했는지 확인해 주세요.', 'The link must start with webcal:// or https://. Please copy the whole Abeka calendar subscription link.') };
+  u = m[0].replace(/[),.;]+$/, '').replace(/^webcal:\/\//i, 'https://').replace(/^http:\/\//i, 'https://');
+  const mm = u.match(/^https:\/\/([^\/?#]*)([^?#]*)(?:\?([^#]*))?/i);
+  const host = mm ? mm[1] : '', pth = mm ? mm[2] : '', q = mm && mm[3] ? mm[3] : '';
+  if (host.toLowerCase() !== 'academy.abeka.com') return { err: t(`주소가 아베카 아카데미(academy.abeka.com)의 것이 아니에요. 받은 주소의 서버: ${host.slice(0, 40)}`, `This is not an Abeka Academy link (academy.abeka.com). Server in your link: ${host.slice(0, 40)}`) };
+  if (pth !== '/Calendar/Calendar_Subscription.aspx') return { err: t(`달력 구독 주소가 아니에요. 받은 주소의 길: ${pth.slice(0, 60)} (「Calendar_Subscription.aspx」여야 해요)`, `This is not a calendar subscription link. Path in your link: ${pth.slice(0, 60)} (it should be “Calendar_Subscription.aspx”)`) };
+  const parts = q.split('&');
+  const names = parts.map(x => x.split('=')[0]);
+  if (!parts.some(x => /^data=./.test(x))) return { err: t(`주소에 「data=…」 부분이 없어요. 받은 주소의 항목: ${names.join(', ').slice(0, 60) || '없음'}`, `The link has no “data=…” part. Items in your link: ${names.join(', ').slice(0, 60) || 'none'}`) };
+  if (parts.length > 1) return { err: t(`주소에 data= 말고 다른 항목이 붙어 있어요 (${names.filter(n => n !== 'data').join(', ').slice(0, 60)}). 아베카에서 받은 주소를 그대로 붙였는지 알려 주세요.`, `The link has extra items besides data= (${names.filter(n => n !== 'data').join(', ').slice(0, 60)}).`) };
+  const val = parts[0].slice(5);
+  const bad = [...new Set(val.replace(/[A-Za-z0-9%+\/=_.~-]/g, '').split(''))];
+  if (bad.length) return { err: t(`주소의 열쇠 부분에 처음 보는 글자가 있어요: ${bad.slice(0, 6).map(c => `「${c}」(U+${c.codePointAt(0).toString(16).toUpperCase()})`).join(' ')}. 복사할 때 글자가 섞였을 수 있어요.`, `The key part of the link has unexpected characters: ${bad.slice(0, 6).map(c => `“${c}” (U+${c.codePointAt(0).toString(16).toUpperCase()})`).join(' ')}.`) };
+  return { url: u };
+}
 async function abekaSaveUrl() {
   const el = document.getElementById('abk-url');
-  const url = el ? el.value.trim() : '';
-  if (!url) { showUploadToast(t('달력 주소를 붙여 넣어 주세요', 'Paste the calendar link')); return; }
+  const chk = abekaCheckUrl(el ? el.value : '');
+  if (chk.err) { showUploadToast(chk.err); return; }
+  const url = chk.url;
   const { error } = await sb.rpc('abeka_set_link', { p_student: abekaStudentId, p_url: url, p_group: null });
   if (error) {
     // 주소가 틀렸을 때 DB 가 주는 말은 그대로 보여 준다 (주소 자체는 적지 않는다)
